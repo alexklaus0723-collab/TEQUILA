@@ -95,7 +95,11 @@ use crate::host::{Host, HostList, transition};
 use crate::object::This;
 
 /// The most frames generated to one of the title's (a 4x rate).
-const MOST_GENERATED: u32 = 3;
+const MOST_GENERATED: u32 = 5;
+/// What the MFG Unlocker is known to generate whatever Streamline reports
+/// (4x, #198); more only where Streamline itself says more (6x on RTX 50
+/// with a DLSS that offers it).
+const UNLOCKER_MOST: u32 = 3;
 
 /// The state our input copies are in between the lists that use them.
 const INPUT_REST: D3D12_RESOURCE_STATES = D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE;
@@ -272,13 +276,14 @@ pub fn ask_generator(which: Option<u32>) {
 }
 
 /// Multiplier (`2..=4`) requested via `settings.ini` when `frame_generator = xess`
-/// (`3`) and `frame_generation` is non-zero (`1..=3` generated frames), else `0`.
+/// (`3`) and `frame_generation` is non-zero (`1..=5` generated frames, held to 3), else `0`.
 pub(crate) fn asked_xess_multiplier() -> u32 {
     if ASKED_GENERATOR.load(Relaxed) != 3 {
         return 0;
     }
+    // XeSS goes no higher than 4x: 6x asks it for its most.
     let generated = ASKED.load(Relaxed);
-    if (1..=3).contains(&generated) { generated + 1 } else { 0 }
+    if generated >= 1 { generated.min(3) + 1 } else { 0 }
 }
 
 fn unavailable_status(why: &str) -> String {
@@ -466,9 +471,11 @@ fn available_dlss() -> Result<u32, String> {
     if CAMERA_SOURCE.get().is_none() {
         return Err(NO_CAMERA_HOOK.to_owned());
     }
-    // The MFG Unlocker generates up to 4x whatever Streamline reports (#198).
+    // The MFG Unlocker generates up to 4x whatever Streamline reports (#198);
+    // a higher report (6x) still counts.
     if crate::streamline::mfg_unlocker_loaded() {
-        return Ok(MOST_GENERATED);
+        return Ok(crate::streamline::dlssg_state()
+            .map_or(UNLOCKER_MOST, |(_, _, most)| most.clamp(UNLOCKER_MOST, MOST_GENERATED)));
     }
     // One until Streamline says more ([`DLSS_MOST`]).
     Ok(crate::streamline::dlssg_state().map_or(1, |(_, _, most)| most.clamp(1, MOST_GENERATED)))
