@@ -36,6 +36,7 @@ fn main() {
     if std::env::var("CARGO_CFG_TARGET_ENV").as_deref() == Ok("msvc") {
         println!("cargo:rustc-link-arg-bins=/EXPORT:D3D12SDKVersion,DATA");
         println!("cargo:rustc-link-arg-bins=/EXPORT:D3D12SDKPath,DATA");
+        icon();
     }
     replacements();
     build_id();
@@ -248,4 +249,44 @@ fn replacements() {
     compile_pending(jobs, &mut failed);
     assert!(failed.is_empty(), "replacement shaders:\n{}", failed.join("\n"));
     stage_replacements(&out, &built);
+}
+
+/// Gives tequila.exe the TEQUILA icon (`tequila.ico`): compiled with the
+/// Windows SDK's rc.exe and linked as a resource. Without rc.exe (another
+/// host, no SDK) the program builds as before, without an icon.
+fn icon() {
+    let ico = Path::new(env!("CARGO_MANIFEST_DIR")).join("tequila.ico");
+    println!("cargo:rerun-if-changed={}", ico.display());
+    #[cfg(windows)]
+    {
+        let kits = Path::new(r"C:\Program Files (x86)\Windows Kits\10\bin");
+        let mut found: Vec<PathBuf> = std::fs::read_dir(kits)
+            .into_iter()
+            .flatten()
+            .flatten()
+            .map(|version| version.path().join("x64").join("rc.exe"))
+            .filter(|exe| exe.is_file())
+            .collect();
+        found.sort();
+        let Some(rc) = found.pop() else {
+            println!("cargo:warning=rc.exe not found: tequila.exe builds without its icon");
+            return;
+        };
+        let out = PathBuf::from(std::env::var_os("OUT_DIR").expect("Cargo sets OUT_DIR"));
+        let script = out.join("tequila.rc");
+        let res = out.join("tequila.res");
+        let path = ico.display().to_string().replace('\\', "\\\\");
+        std::fs::write(&script, format!("1 ICON \"{path}\"\n")).expect("write tequila.rc");
+        let ok = std::process::Command::new(&rc)
+            .args(["/nologo", "/fo"])
+            .arg(&res)
+            .arg(&script)
+            .status()
+            .is_ok_and(|status| status.success());
+        if ok {
+            println!("cargo:rustc-link-arg-bins={}", res.display());
+        } else {
+            println!("cargo:warning=rc.exe failed: tequila.exe builds without its icon");
+        }
+    }
 }
