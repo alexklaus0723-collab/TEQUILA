@@ -16,7 +16,8 @@
 //! a copy made on a title thread costs no call into the system. The launch
 //! may name a lower budget (`larp run --card-budget`, [`ask`]): for a
 //! card other programs share, and for a run on a large card that is to
-//! behave as a small one.
+//! behave as a small one. An 8 GB card has a ceiling of its own where the
+//! launch names none ([`EIGHT_GB_MOST`]).
 //!
 //! **The target** is the budget less a margin ([`Figures::target`]): the
 //! system's budget moves by hundreds of MB while a title runs, and what no
@@ -107,10 +108,35 @@ pub fn ask(budget: Option<u64>) {
     }
 }
 
+/// The most the layer takes of an 8 GB card where the launch names no budget:
+/// 7.2 GiB. The system gives such a card about 7.1 GiB while a desktop is
+/// shown, but may report more with nothing else on the card and take it back
+/// while the title runs. `--card-budget` takes its place, higher or lower.
+const EIGHT_GB_MOST: u64 = 7372 << 20;
+
+/// The ceiling on the system's budget, for a launch that `asked` for a budget
+/// (0: none) on a card of `dedicated` bytes of its own memory (0: unknown).
+fn card_most(asked: u64, dedicated: u64) -> u64 {
+    if asked != 0 {
+        asked
+    } else if dedicated > EIGHT_GB_MOST && dedicated <= 8 << 30 {
+        EIGHT_GB_MOST
+    } else {
+        u64::MAX
+    }
+}
+
+/// The card's own memory in bytes, asked once: it does not change in a run.
+fn dedicated(host: &crate::host::Host) -> u64 {
+    static BYTES: std::sync::OnceLock<u64> = std::sync::OnceLock::new();
+    *BYTES.get_or_init(|| host.adapter_memory())
+}
+
 /// The card's memory as the layer goes by it, in bytes.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Figures {
-    /// The budget: the system's, or the launch's where that is lower.
+    /// The budget: the system's, or the launch's or the card's ceiling
+    /// ([`card_most`]) where that is lower.
     pub(crate) budget: u64,
     /// The system's own budget.
     pub(crate) system: u64,
@@ -209,12 +235,9 @@ fn pressure_figures(card: Option<Figures>) -> Option<Figures> {
 
 /// Sample after a large allocation without resetting this frame's placement accounting.
 pub(crate) fn fresh_figures() -> Option<Figures> {
-    let asked = ASKED.load(Relaxed);
-    crate::host::host().and_then(|h| h.video_memory()).map(|[system, used, ..]| Figures {
-        budget: if asked == 0 { system } else { system.min(asked) },
-        system,
-        used,
-    })
+    let host = crate::host::host()?;
+    let most = card_most(ASKED.load(Relaxed), dedicated(host));
+    host.video_memory().map(|[system, used, ..]| Figures { budget: system.min(most), system, used })
 }
 
 /// The card's memory as the layer goes by it this frame; `None`: the
@@ -802,7 +825,7 @@ pub(crate) fn line(a: &crate::hostmem::Account, kept: u64) -> String {
          placed {} on 4 KiB, {} MB less than at 64 KiB",
         mb(f.target()),
         mb(f.budget),
-        if f.budget < f.system { " (--card-budget)" } else { "" },
+        if f.budget < f.system { " (--card-budget or the 8 GB card's ceiling)" } else { "" },
         if f.used > f.target() { "over" } else { "under" },
         mb(f.used.abs_diff(f.target())),
         c[LOOKS_OVER],
@@ -833,6 +856,22 @@ mod tests {
         assert_eq!(shortage(7, 2, GIB, sample.map(|f| f.target())), 7);
         let valid = Figures { budget: 3 * GIB, system: 3 * GIB, ..invalid };
         assert!(pressure_figures(Some(valid)).is_some_and(|f| f.used > f.target()));
+    }
+
+    #[test]
+    fn only_an_eight_gb_card_has_a_ceiling_and_the_launch_replaces_it() {
+        // What 8 GB cards report as their own memory, up to the whole 8 GiB.
+        for dedicated in [7957 << 20, 8151 << 20, 8 * GIB] {
+            assert_eq!(card_most(0, dedicated), EIGHT_GB_MOST);
+            assert_eq!(card_most(6 * GIB, dedicated), 6 * GIB);
+            assert_eq!(card_most(8 * GIB, dedicated), 8 * GIB);
+        }
+        // Unknown, smaller and larger cards go by the system alone.
+        for dedicated in [0, 6 * GIB, EIGHT_GB_MOST, 8 * GIB + 1, 12 * GIB, 16 * GIB] {
+            assert_eq!(card_most(0, dedicated), u64::MAX);
+        }
+        // The system's usual budget for such a card is under the ceiling already.
+        assert_eq!(EIGHT_GB_BUDGET.min(card_most(0, 8 * GIB)), EIGHT_GB_BUDGET);
     }
 
     #[test]

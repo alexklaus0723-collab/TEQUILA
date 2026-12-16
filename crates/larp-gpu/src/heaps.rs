@@ -35,8 +35,9 @@
 //! with every piece free is released, but for one spare of each kind kept
 //! empty for the next buffers (uploads keep a bounded burst reserve): made and let go every frame, they would
 //! otherwise make and release a heap at the boundary. When memory use
-//! reaches the target on a tight-budget card, the sweep can release each
-//! idle card spare. Past the budget, it shortens the wait on any card.
+//! comes within the texture reserve of the target on a tight-budget card, the
+//! sweep can release each idle card spare. Past the budget, it shortens the
+//! wait on any card.
 //! A heap's number stays
 //! its own while it lives (pieces name it); a released
 //! one's number is taken by the next heap made. Releasing is safe once every
@@ -700,10 +701,13 @@ fn release(kind: Kind, released: Option<Heap>) {
     }
 }
 
+/// On a tight-budget card from the point where kept textures are dropped too
+/// (`crate::mips` `Store::trim`): an idle spare goes before the title's
+/// textures are thinned at the target, not after.
 fn card_spare_idle_ms(f: crate::cardmem::Figures, tight: bool) -> Option<u64> {
     if f.over_budget() {
         Some(OVER_BUDGET_IDLE_MS)
-    } else if tight && f.budget != 0 && f.used >= f.target() {
+    } else if tight && f.budget != 0 && f.used.saturating_add(f.reserve()) >= f.target() {
         Some(SPARE_IDLE_MS)
     } else {
         None
@@ -731,10 +735,18 @@ pub(crate) fn trim_idle_card_spare() {
             .and_then(Option::take);
         (kind, spare)
     });
-    // This sweep only runs at or above target. Reclaim before returning,
-    // even if the next memory sample would allow deferral again.
-    for (kind, spare) in released {
-        release(kind, spare);
+    // At or above the target, reclaim before returning, even if the next
+    // memory sample would allow deferral again. Under it nothing waits for
+    // the memory: leave the driver call to the reaper, off the submission.
+    if f.used >= f.target() {
+        for (kind, spare) in released {
+            release(kind, spare);
+        }
+        return;
+    }
+    let spares: Vec<_> = released.into_iter().filter_map(|(kind, spare)| Some((kind, spare?))).collect();
+    if !spares.is_empty() {
+        retire_heaps(spares);
     }
 }
 
@@ -915,7 +927,9 @@ mod tests {
         for (budget, tight) in [(7_u64 << 30, true), (16 << 30, false)] {
             let f = Figures { budget, system: budget, used: 0 };
             let normal = tight.then_some(SPARE_IDLE_MS);
-            assert_eq!(card_spare_idle_ms(Figures { used: f.target() - 1, ..f }, tight), None);
+            let near = f.target() - f.reserve();
+            assert_eq!(card_spare_idle_ms(Figures { used: near - 1, ..f }, tight), None);
+            assert_eq!(card_spare_idle_ms(Figures { used: near, ..f }, tight), normal);
             assert_eq!(card_spare_idle_ms(Figures { used: f.target(), ..f }, tight), normal);
             assert_eq!(card_spare_idle_ms(Figures { used: budget, ..f }, tight), normal);
             assert_eq!(card_spare_idle_ms(Figures { used: budget + 1, ..f }, tight), Some(OVER_BUDGET_IDLE_MS));

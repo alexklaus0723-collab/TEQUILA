@@ -2875,8 +2875,17 @@ fn in_world_requested_cap() -> usize {
     static CAP: OnceLock<usize> = OnceLock::new();
     *CAP.get_or_init(|| {
         let logical = std::thread::available_parallelism().map_or(4, |n| n.get());
-        (logical / 3).clamp(2, 3).max(in_world_worker_cap())
+        requested_cap_for(logical, in_world_worker_cap())
     })
+}
+
+/// Workers that may make pipelines draws already ask for during gameplay:
+/// those of any work (`any`), and up to two or three in all, four from 16
+/// logical processors (8C/16T). The fourth takes no preloads, so it sleeps
+/// unless a burst of new pipelines is asked for at once.
+fn requested_cap_for(logical: usize, any: usize) -> usize {
+    let most = if logical >= 16 { 4 } else { 3 };
+    (logical / 3).clamp(2, most).max(any)
 }
 
 /// Whether burst worker `index` leaves once startup compilation ends
@@ -4159,6 +4168,17 @@ mod tests {
         assert_eq!(queue.push(&p, REQUESTED), Some(true));
         assert!(Arc::ptr_eq(&queue.pop(0).unwrap(), &p));
         assert!(queue.pop(0).is_none());
+    }
+
+    #[test]
+    fn sixteen_threads_add_one_worker_for_requested_pipelines_only() {
+        for (logical, any, cap) in [(4, 1, 2), (8, 1, 2), (12, 2, 3), (15, 2, 3), (16, 2, 4), (32, 3, 4)] {
+            assert_eq!(requested_cap_for(logical, any), cap, "{logical}");
+        }
+        // LARP_IN_WORLD_PIPELINE_WORKERS can still ask for more.
+        assert_eq!(requested_cap_for(16, 6), 6);
+        assert!(Work::for_worker(3, 2, 4, false) == Work::Requested);
+        assert!(Work::for_worker(4, 2, 4, false) == Work::Parked);
     }
 
     #[test]
