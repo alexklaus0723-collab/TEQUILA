@@ -149,5 +149,5 @@ jobs:
             ''
             'Unzip into one folder and start tequila-launcher.exe. TEQUILA.md inside explains the settings.'
           ) -join "`n"
-          gh release create "tequila-0.1.0-$short" tequila-win64.zip --target $env:GITHUB_SHA --title "TEQUILA 0.1.0 ($short)" --notes $notes --latest
+          gh release create "tequila-0.1.1-$short" tequila-win64.zip --target $env:GITHUB_SHA --title "TEQUILA 0.1.1 ($short)" --notes $notes --latest
           if ($LASTEXITCODE -ne 0) { exit 1 }

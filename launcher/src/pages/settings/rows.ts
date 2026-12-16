@@ -98,7 +98,7 @@ function gameRows(): string {
     <div class="flat-rows">
       <div class="setting-row" data-row-key="version">
         <div class="setting-info">
-          <span class="setting-label">TEQUILA 0.1.0</span>
+          <span class="setting-label">TEQUILA 0.1.1</span>
           <p class="setting-desc tequila-credit">Based on VODKA 0.7.6 by skuza (github.com/skuza-oss/vodka) · GPL-3.0 · LICENSE in the TEQUILA folder</p>
         </div>
       </div>

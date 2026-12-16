@@ -403,6 +403,7 @@ export default {
   "Back": "Retour",
   "Balanced": "Équilibré",
   "TEQUILA": "TEQUILA",
+  "TEQUILA Lite": "TEQUILA Lite",
   "Base": "Base",
   "Bind Escape key": "Assigner la touche Échap",
   "Bindings": "Attributions des commandes",

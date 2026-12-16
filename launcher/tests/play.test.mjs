@@ -46,6 +46,7 @@ test('presets use one batch, preserve resolution and cap, and describe actual GP
     for (const [id, mode, draw, density] of [
       ['performance', 'performance', '80%', '65%'], ['balanced', 'quality', '100%', '100%'],
       ['quality', 'native', '125%', '100%'], ['tequila', 'quality', '125%', '100%'],
+      ['lite', 'performance', '50%', '40%'],
     ]) {
       s.applyGraphicsPreset(id)
       const [config, batch] = s.writes.splice(0)

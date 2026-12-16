@@ -408,6 +408,7 @@ export default {
   "Back": "後退",
   "Balanced": "平衡",
   "TEQUILA": "TEQUILA",
+  "TEQUILA Lite": "TEQUILA Lite",
   "Base": "基礎背景",
   "Bind Escape key": "繫結 Esc 鍵",
   "Bindings": "按鍵繫結",

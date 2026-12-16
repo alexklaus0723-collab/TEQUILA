@@ -401,6 +401,7 @@ export default {
   "Back": "Назад",
   "Balanced": "Баланс",
   "TEQUILA": "TEQUILA",
+  "TEQUILA Lite": "TEQUILA Lite",
   "Base": "Основа",
   "Bind Escape key": "Назначить клавишу Esc",
   "Bindings": "Назначения",

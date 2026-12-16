@@ -403,6 +403,7 @@ export default {
   "Back": "뒤로",
   "Balanced": "균형",
   "TEQUILA": "TEQUILA",
+  "TEQUILA Lite": "TEQUILA Lite",
   "Base": "기본 배경",
   "Bind Escape key": "Escape 키 할당",
   "Bindings": "키 설정",

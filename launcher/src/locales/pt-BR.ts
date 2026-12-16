@@ -396,6 +396,7 @@ export default {
   "Back": "Voltar",
   "Balanced": "Equilibrado",
   "TEQUILA": "TEQUILA",
+  "TEQUILA Lite": "TEQUILA Lite",
   "Base": "Base",
   "Bind Escape key": "Atribuir a tecla Escape (Esc)",
   "Bindings": "Atribuições",

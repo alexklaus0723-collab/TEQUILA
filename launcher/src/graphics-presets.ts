@@ -26,6 +26,12 @@ const profiles: Profile[] = [
   // 1707x960, frame generation doubles the frames shown. Textures stay full;
   // the card budget lowers them only when memory nearly runs out.
   { id: 'tequila', label: 'TEQUILA', console: 'series-s', mode: 'quality', texture: 'full', draw: '125%', density: '100%', blur: 'default', resolution: '2560x1440' },
+  // TEQUILA Lite, for weak laptops and integrated graphics (AMD Radeon,
+  // Intel): 1920x1080 rendered at 960x540, frame generation 2x (FSR on
+  // AMD and Intel, DLSS on RTX). Integrated graphics take their memory
+  // from system RAM, so textures drop two levels. Frame generation from a
+  // low frame rate adds input lag; FSR and XeSS go no higher than 2x.
+  { id: 'lite', label: 'TEQUILA Lite', console: 'series-s', mode: 'performance', texture: '2 levels down', draw: '50%', density: '40%', blur: 'off', resolution: '1920x1080' },
 ]
 
 function presetOverrides(): [string, string][] {

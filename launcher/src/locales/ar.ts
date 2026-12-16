@@ -396,6 +396,7 @@ export default {
   "Back": "رجوع",
   "Balanced": "متوازن",
   "TEQUILA": "TEQUILA",
+  "TEQUILA Lite": "TEQUILA Lite",
   "Base": "الخلفية الأساسية",
   "Bind Escape key": "تعيين مفتاح Escape",
   "Bindings": "تعيينات الأزرار",
