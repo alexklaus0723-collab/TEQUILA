@@ -447,6 +447,8 @@ function handleProcessStatus(payload: DiagnosticStatus): void {
     resetLiveMetrics(state.process.kind)
     if (state.process.kind === 'shaders') beginPreparation()
   }
+  // The last game's card hides while a game runs and shows its figures after.
+  if (wasActive !== state.process.active && state.process.kind === 'play' && state.tab === 'Play') updateQuickGraphics()
   const autoPlay = wasActive && !state.process.active && state.process.kind === 'shaders' && finishPreparation()
   if (!state.process.active) {
     state.stopping = false

@@ -1989,3 +1989,14 @@ html[dir="rtl"] .select-native[data-option="resolution"]:has(option:checked:not(
 
 .auto-tune { display: flex; gap: 8px; align-items: center; }
 .auto-tune .input { width: 88px; }
+
+.last-game {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 12px;
+  margin-block: 6px 4px;
+  border-radius: 7px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+}

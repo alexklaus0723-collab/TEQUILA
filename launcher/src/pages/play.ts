@@ -1,4 +1,5 @@
 import { measureLine, renderAutoRow, startMeasuring } from '../auto-tune'
+import { gameLine, renderLastGame, startGame } from '../last-game'
 import { backendText } from '../backend-text'
 import { icons, segmentedTitleControls } from '../controls'
 import { updateFrameMetrics } from '../frameMetrics'
@@ -36,6 +37,7 @@ function resetLiveMetrics(kind: ProcessKind): void {
   if (kind === 'play') {
     state.shaderResult = undefined
     startMeasuring()
+    startGame()
   }
   if (kind === 'shaders') {
     state.shaderStats = new ShaderStats()
@@ -48,6 +50,7 @@ function ingestLogMetrics(line: LogLine): void {
   if (state.process?.active && state.process.kind === 'play') {
     updateFrameMetrics(state.telemetry, text)
     measureLine(text)
+    gameLine(text)
   }
   if (state.process?.active && state.process.kind === 'shaders' && state.shaderStats.ingest(text)) updateShaderDrawer()
 }
@@ -233,7 +236,7 @@ function renderQuickGraphicsInner(): string {
       <div class="quick-pair">${control}</div>
       ${note}
     </div>`
-  return `${renderFitHint()}<div class="quick-grid">
+  return `${renderFitHint()}${isPlaying() ? '' : renderLastGame()}<div class="quick-grid">
     ${row(t('Preset'), preset.hint, preset.control, overrides)}
     ${row(t('Auto setup'), auto.hint, auto.control)}
     ${row(t('Console profile'), t('Series S uses less video memory. Series X shows more detail.'),
