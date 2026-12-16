@@ -404,6 +404,7 @@ export default {
   "Balanced": "균형",
   "TEQUILA": "TEQUILA",
   "TEQUILA Lite": "TEQUILA Lite",
+  "TEQUILA 60": "TEQUILA 60",
   "Base": "기본 배경",
   "Bind Escape key": "Escape 키 할당",
   "Bindings": "키 설정",

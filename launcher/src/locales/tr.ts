@@ -397,6 +397,7 @@ export default {
   "Balanced": "Dengeli",
   "TEQUILA": "TEQUILA",
   "TEQUILA Lite": "TEQUILA Lite",
+  "TEQUILA 60": "TEQUILA 60",
   "Base": "Arka plan",
   "Bind Escape key": "Escape tuşunu ata",
   "Bindings": "Tuş atamaları",

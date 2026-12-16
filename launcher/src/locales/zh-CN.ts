@@ -402,6 +402,7 @@ export default {
   "Balanced": "平衡",
   "TEQUILA": "TEQUILA",
   "TEQUILA Lite": "TEQUILA Lite",
+  "TEQUILA 60": "TEQUILA 60",
   "Base": "基础背景",
   "Bind Escape key": "绑定 Esc 键",
   "Bindings": "按键绑定",

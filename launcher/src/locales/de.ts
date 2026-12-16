@@ -397,6 +397,7 @@ export default {
   "Balanced": "Ausgewogen",
   "TEQUILA": "TEQUILA",
   "TEQUILA Lite": "TEQUILA Lite",
+  "TEQUILA 60": "TEQUILA 60",
   "Base": "Grundfarbe",
   "Bind Escape key": "Escape-Taste belegen",
   "Bindings": "Belegungen",

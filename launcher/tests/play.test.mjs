@@ -7,7 +7,7 @@ import { ShaderStats } from '../src/shaderStats.ts'
 import { launcherScript, statements } from './launcher-source.mjs'
 
 // Exercise the actual page logic, mocking only the host, storage and queues.
-const names = ['getFieldDimState', 'runAction', 'upscalingPresetLabel', 'applyGraphicsPreset', 'applyBestPreset', 'applyPreset', 'presetOverrides', 'upscalingPreset', 'graphicsPresets',
+const names = ['getFieldDimState', 'runAction', 'upscalingPresetLabel', 'applyGraphicsPreset', 'applyBestPreset', 'applyPreset', 'presetOverrides', 'upscalingPreset', 'realFramesPreset', 'realFramesLabels', 'graphicsPresets',
   'showFirstRun', 'requiredSetupFailure', 'firstRunReady', 'firstRunPlayHint', 'firstRunSubtitle',
   'matchesPreset', 'graphicsSnapshot', 'settingValue', 'formatChoiceLabel', 'beginPreparation', 'finishPreparation',
   'setPlayWhenDone', 'playWhenDone', 'preparationInputs', 'preparationPaths', 'shadersReady', 'isPlaying',
@@ -72,6 +72,43 @@ test('presets use one batch, preserve resolution and cap, and describe actual GP
       if (!nvidia) assert.doesNotMatch(selected.description, /Reflex|DLAA|MFG/)
     }
   }
+})
+
+test('TEQUILA 60 renders real frames: the title upscaler, no frame generation, a 60 cap, full preparation', () => {
+  for (const nvidia of [true, false]) {
+    const s = fixture(nvidia)
+    s.config.launch.lazyPipelines = true
+    s.config.launch.prepareMode = 'fast'
+    s.applyGraphicsPreset('sixty')
+    const [config, batch] = s.writes.splice(0)
+    assert.equal(config, 'config')
+    assert.equal(batch.upscaler, 'off')
+    assert.equal(batch.frame_generation, 'off')
+    assert.equal(batch.frame_rate, '60')
+    assert.equal(batch.upscaler_mode, undefined)
+    assert.equal(batch.frame_generator, undefined)
+    assert.equal(batch.reflex, undefined)
+    assert.equal(batch.draw_scale, '100%')
+    assert.equal(batch.traffic_density, '65%')
+    assert.equal(batch.motion_blur, 'off')
+    assert.equal(s.config.launch.resolution, '1920x1080')
+    assert.equal(s.config.launch.prepareMode, 'full')
+    assert.equal(s.config.launch.lazyPipelines, false)
+    assert.equal(s.config.launch.useMfgUnlocker, undefined)
+    const selected = s.graphicsPresets().find(s.matchesPreset)
+    assert.equal(selected.id, 'sixty')
+    assert.match(selected.description, /Game Default \(TAAU\)/)
+    assert.match(selected.description, /Frame-rate cap: 60/)
+    assert.doesNotMatch(selected.description, /DLSS|FSR|FG/)
+  }
+  const s = fixture()
+  s.definitions = new Map()
+  s.config.linux = { pins: { frame_rate: '40', upscaler: 'dlss' } }
+  s.applyGraphicsPreset('sixty')
+  const [, batch] = s.writes.splice(0)
+  assert.equal(batch.frame_rate, undefined)
+  assert.equal(batch.upscaler, undefined)
+  assert.equal(batch.frame_generation, 'off')
 })
 
 test('individual changes clear the preset and the Settings shortcut remains limited to upscaling', () => {

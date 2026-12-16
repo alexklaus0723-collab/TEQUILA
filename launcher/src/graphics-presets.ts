@@ -15,6 +15,9 @@ type Profile = {
   id: string, label: string, console: string, mode: string, texture: string, draw: string, density: string, blur: string,
   // Only TEQUILA sets the output size; the others keep the player's.
   resolution?: string
+  // TEQUILA 60: the title's own upscaler (TAAU) instead of DLSS or FSR, no
+  // frame generation, this frame-rate cap, and full shader preparation.
+  fps?: string
 }
 
 const profiles: Profile[] = [
@@ -31,6 +34,15 @@ const profiles: Profile[] = [
   // AMD and Intel, DLSS on RTX). Integrated graphics take their memory
   // from system RAM, so textures drop two levels. Frame generation from a
   // low frame rate adds input lag; FSR and XeSS go no higher than 2x.
+  // TEQUILA 60, for real frames rather than generated ones: the title's
+  // own upscaler (1920x1080 rendered at 1280x720) costs the card least and
+  // has no DLSS or FSR ghosting; no frame generation, whose made-up frames
+  // smear at high speed; the cap raised to 60. Fast driving streams the
+  // world fastest, so the draw distance stays at 100%, crowds and traffic
+  // drop to 65%, and shaders are prepared in full before play (no lazy
+  // compilation) so that new stretches of road do not stall on them.
+  // Whether 60 is reached depends on the scene: the city is the hardest.
+  { id: 'sixty', label: 'TEQUILA 60', console: 'series-s', mode: 'quality', texture: 'full', draw: '100%', density: '65%', blur: 'off', resolution: '1920x1080', fps: '60' },
   { id: 'lite', label: 'TEQUILA Lite', console: 'series-s', mode: 'performance', texture: '2 levels down', draw: '50%', density: '40%', blur: 'off', resolution: '1920x1080' },
 ]
 
@@ -52,10 +64,28 @@ function upscalingPreset(nvidia: boolean, mode: string): GraphicsPreset {
   return { launch: nvidia ? { useMfgUnlocker: true } : {}, settings }
 }
 
+// No upscaler but the title's own and no frame generation; the player's
+// pinned upscaling and frame-rate rows stay as they are.
+function realFramesPreset(fps: string): GraphicsPreset {
+  const settings: Values = { upscaler: 'off', frame_generation: 'off', frame_rate: fps }
+  const pins = state.config.linux?.pins
+  for (const key of Object.keys(settings)) if (pins?.[key as keyof typeof pins]) delete settings[key]
+  return { launch: { prepareMode: 'full', lazyPipelines: false }, settings }
+}
+
+function realFramesLabels(settings: Values, fps: string): string[] {
+  return [
+    ...('upscaler' in settings ? [t('{0}: {1}', t('Upscaler'), t('Game Default (TAAU)'))] : []),
+    ...('frame_generation' in settings ? [t('{0}: {1}', t('Frame generation'), t('Off'))] : []),
+    ...('frame_rate' in settings ? [t('{0}: {1}', t('Frame-rate cap'), fps)] : []),
+    t('{0}: {1}', t('Shader preparation'), t('Full')),
+  ]
+}
+
 function graphicsPresets() {
   const nvidia = isNvidiaGpu()
   return profiles.map(profile => {
-    const { launch, settings } = upscalingPreset(nvidia, profile.mode)
+    const { launch, settings } = profile.fps ? realFramesPreset(profile.fps) : upscalingPreset(nvidia, profile.mode)
     launch.console = profile.console
     if (profile.resolution) launch.resolution = profile.resolution
     Object.assign(settings, {
@@ -66,7 +96,7 @@ function graphicsPresets() {
     const description = [
       ...(profile.resolution ? [profile.resolution.replace('x', '×')] : []),
       profile.console === 'series-s' ? 'Series S' : 'Series X',
-      ...(presetOverrides().length
+      ...(profile.fps ? realFramesLabels(settings, profile.fps) : presetOverrides().length
         ? [upscalingPresetLabel(nvidia, profile.mode)]
         : [t('{0} {1} + {0} FG 2×', nvidia ? 'DLSS' : 'FSR', mode), ...(nvidia ? [t('Reflex and MFG-Unlocker on')] : [])]),
       t('Textures {0}', formatChoiceLabel(profile.texture)),

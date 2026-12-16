@@ -376,6 +376,7 @@ export default {
   "Balanced": "バランス",
   "TEQUILA": "TEQUILA",
   "TEQUILA Lite": "TEQUILA Lite",
+  "TEQUILA 60": "TEQUILA 60",
   "Base": "ベース",
   "Bind Escape key": "Esc キーを割り当て",
   "Bindings": "キー割り当て",

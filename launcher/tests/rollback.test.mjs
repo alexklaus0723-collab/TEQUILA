@@ -302,7 +302,7 @@ test('manual checking keeps the trigger focusable, ignores duplicates and shows 
     assert.equal(check['aria-disabled'], 'false')
     assert.ok(!check.disabled)
     // TEQUILA shows its own version, not the core's.
-    assert.match(rail['aria-label'], /TEQUILA v0\.1\.3.*0\.7\.2/)
+    assert.match(rail['aria-label'], /TEQUILA v0\.1\.4.*0\.7\.2/)
     assert.match(rail.innerHTML, /compact-update.*<svg\/>.*0\.7\.2/)
   }
 })
