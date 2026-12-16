@@ -21,11 +21,11 @@ const profiles: Profile[] = [
   { id: 'performance', label: 'Performance', console: 'series-s', mode: 'performance', texture: '1 level down', draw: '80%', density: '65%', blur: 'off' },
   { id: 'balanced', label: 'Balanced', console: 'series-s', mode: 'quality', texture: 'full', draw: '100%', density: '100%', blur: 'default' },
   { id: 'quality', label: 'Quality', console: 'series-x', mode: 'native', texture: 'full', draw: '125%', density: '100%', blur: 'default' },
-  // For an 8 GB RTX 50 card at 2560x1440: Series S keeps the title's memory
+  // TEQUILA, for an 8 GB RTX 50 card at 2560x1440: Series S keeps the title's memory
   // inside the card (Series X is flagged Heavy VRAM), DLSS Quality renders
   // 1707x960, frame generation doubles the frames shown. Textures stay full;
   // the card budget lowers them only when memory nearly runs out.
-  { id: 'tequila', label: 'TEQUILA 2K', console: 'series-s', mode: 'quality', texture: 'full', draw: '125%', density: '100%', blur: 'default', resolution: '2560x1440' },
+  { id: 'tequila', label: 'TEQUILA', console: 'series-s', mode: 'quality', texture: 'full', draw: '125%', density: '100%', blur: 'default', resolution: '2560x1440' },
 ]
 
 function presetOverrides(): [string, string][] {

@@ -400,7 +400,7 @@ export default {
   "Available": "可用",
   "Back": "后退",
   "Balanced": "平衡",
-  "TEQUILA 2K": "TEQUILA 2K",
+  "TEQUILA": "TEQUILA",
   "Base": "基础背景",
   "Bind Escape key": "绑定 Esc 键",
   "Bindings": "按键绑定",

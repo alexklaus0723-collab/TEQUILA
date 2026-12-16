@@ -395,7 +395,7 @@ export default {
   "Available": "متاح",
   "Back": "رجوع",
   "Balanced": "متوازن",
-  "TEQUILA 2K": "TEQUILA 2K",
+  "TEQUILA": "TEQUILA",
   "Base": "الخلفية الأساسية",
   "Bind Escape key": "تعيين مفتاح Escape",
   "Bindings": "تعيينات الأزرار",

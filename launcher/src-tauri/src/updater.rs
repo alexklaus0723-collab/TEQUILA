@@ -705,7 +705,9 @@ impl UpdateTarget<'_> {
             } else {
                 ensure!(
                     self.selected.file_name().is_some_and(|name| {
-                        name.eq_ignore_ascii_case("vodka.exe") || name.eq_ignore_ascii_case("larp.exe")
+                        name.eq_ignore_ascii_case("vodka.exe")
+                            || name.eq_ignore_ascii_case("tequila.exe")
+                            || name.eq_ignore_ascii_case("larp.exe")
                     }),
                     "Select the VODKA executable (vodka.exe)"
                 );

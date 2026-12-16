@@ -402,7 +402,7 @@ export default {
   "Available": "Disponible",
   "Back": "Retour",
   "Balanced": "Équilibré",
-  "TEQUILA 2K": "TEQUILA 2K",
+  "TEQUILA": "TEQUILA",
   "Base": "Base",
   "Bind Escape key": "Assigner la touche Échap",
   "Bindings": "Attributions des commandes",

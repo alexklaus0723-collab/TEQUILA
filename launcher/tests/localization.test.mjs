@@ -937,7 +937,9 @@ test('Play: the missing shader-replace launch error is localized and keeps its p
   const message = literal.replace('{}', path)
   const key = 'Missing shader-replace folder next to vodka.exe. Extract the full vodka-win64.zip archive (including shader-replace) into one folder.'
   await setLanguage('en', null)
-  assert.equal(backendText(message), message)
+  // TEQUILA names its core tequila.exe; the folder in the path keeps its name.
+  assert.equal(backendText(message), message.replace('vodka.exe', 'tequila.exe'))
+  assert.ok(backendText(message).includes(path))
   for (const code of languages) {
     await setLanguage(code, null)
     assert.notEqual(backendText(message), message, code + ' shows the English backend text')

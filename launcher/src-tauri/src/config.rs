@@ -440,6 +440,7 @@ fn check_runner_names(path: &Path, resolved: Option<&Path>) -> Result<()> {
             );
             ensure!(
                 !name.eq_ignore_ascii_case("vodka-launcher.exe")
+                    && !name.eq_ignore_ascii_case("tequila-launcher.exe")
                     && !name.eq_ignore_ascii_case("larp-launcher.exe"),
                 LAUNCHER
             );
@@ -524,10 +525,13 @@ pub fn migrate_core_exe(paths: &mut Paths, beside: Option<&Path>) -> bool {
     if (paths.larp_exe.as_os_str().is_empty() || !paths.larp_exe.is_file())
         && let Some(dir) = beside
     {
-        let beside_vodka = dir.join("vodka.exe");
-        if beside_vodka.is_file() {
-            paths.larp_exe = beside_vodka;
-            return true;
+        // TEQUILA ships the core as tequila.exe; vodka.exe is still found.
+        for name in ["tequila.exe", "vodka.exe"] {
+            let beside_core = dir.join(name);
+            if beside_core.is_file() {
+                paths.larp_exe = beside_core;
+                return true;
+            }
         }
     }
     false

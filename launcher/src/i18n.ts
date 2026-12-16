@@ -76,8 +76,24 @@ export function getLanguage(): Locale {
   return language
 }
 
+/** This build is TEQUILA: every message says so, in every language. */
+// A folder named VODKA inside a path (F:\\Games\\VODKA\\...) keeps its name.
+function brand(text: string): string {
+  return text
+    .replace(/(?<![\\/])\bVODKA\b(?![\\/])/g, 'TEQUILA')
+    .replace(/(?<![\\/\w-])vodka\.exe\b/g, 'tequila.exe')
+}
+
+/** The message as the catalog has it, before [`brand`]: to match patterns
+ *  written against the catalog's own text. */
+export function untranslatedBrand(source: string): string {
+  return Object.hasOwn(messages, source) ? messages[source] : source
+}
+
+export { brand }
+
 export function t(source: string, ...args: (string | number)[]): string {
-  const text = Object.hasOwn(messages, source) ? messages[source] : source
+  const text = brand(Object.hasOwn(messages, source) ? messages[source] : source)
   if (!args.length) return text
   // Keep the two operands together in an RTL sentence. The inner isolates
   // still protect each operand (including Arabic digits and localized units).

@@ -395,7 +395,7 @@ export default {
   "Available": "Dostępne",
   "Back": "Wstecz",
   "Balanced": "Zrównoważony",
-  "TEQUILA 2K": "TEQUILA 2K",
+  "TEQUILA": "TEQUILA",
   "Base": "Tło",
   "Bind Escape key": "Przypisz klawisz Escape",
   "Bindings": "Przypisania",

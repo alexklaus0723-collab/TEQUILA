@@ -1,4 +1,4 @@
-import { getLanguage, t } from './i18n'
+import { brand, getLanguage, t, untranslatedBrand } from './i18n'
 
 // The native launcher sends these formatted status strings over IPC. Localize
 // known messages for display only; the diagnostic log still receives the original.
@@ -50,7 +50,7 @@ export function backendText(source: string): string {
   if (/^containers\s+scanning for shaders$/i.test(source)) {
     return t('Scanning game shader archives (~1–2 min on first pass)…')
   }
-  if (getLanguage() === 'en') return source
+  if (getLanguage() === 'en') return brand(source)
   const conflict = /^The selected core differs from this installation\. Select (.+)\.$/.exec(source)
   if (conflict) return t('The selected core differs from this installation. Select {0}.', conflict[1])
   const script = /^Missing or linked launcher script: (.+)$/.exec(source)
@@ -79,7 +79,7 @@ export function backendText(source: string): string {
     const reason = download[3] ? t('HTTP error {0}.', download[3]) : t(download[2])
     return t('Could not download {0}. {1}', download[1], reason)
   }
-  let text = t(source)
+  let text = untranslatedBrand(source)
   for (const [pattern, template] of formattedMessages) {
     text = text.replace(pattern, (_full, ...args: unknown[]) => {
       const values = args.slice(0, -2).map(String)
@@ -89,5 +89,5 @@ export function backendText(source: string): string {
       return t(template, ...values)
     })
   }
-  return text
+  return brand(text)
 }
