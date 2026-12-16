@@ -13,6 +13,8 @@ export function renderCrashCard(crash: Crash): string {
   const title = crash.confidence === 'unknown'
     ? tx('Possible cause · {0}', t(crash.likelyCause))
     : tx(crash.likelyCause)
+  // No issue button: it opened VODKA's tracker. The copied report goes to
+  // whoever runs TEQUILA's tests.
   return `
     <div class="crash-head">
       <h2 id="crash-title" dir="auto">${title}</h2>
@@ -21,7 +23,6 @@ export function renderCrashCard(crash: Crash): string {
     <ol>${crash.nextSteps.map(step => `<li><bdi>${tx(step)}</bdi></li>`).join('')}</ol>
     <div class="console-actions">
       <button type="button" class="btn sm primary" data-action="copy-diagnostics">${icons.copy}<span>${tx('Copy report')}</span></button>
-      <button type="button" class="btn sm" data-action="report-issue">${tx('Report issue')}</button>
       <button type="button" class="btn sm" id="view-crash-log" data-tab="Logs">${icons.console}<span>${tx('View log')}</span></button>
       ${details ? `<code dir="ltr">${esc(details)}</code>` : ''}
     </div>`

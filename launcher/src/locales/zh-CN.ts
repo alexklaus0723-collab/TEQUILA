@@ -403,6 +403,7 @@ export default {
   "TEQUILA": "TEQUILA",
   "TEQUILA Lite": "TEQUILA Lite",
   "TEQUILA 60": "TEQUILA 60",
+  "{0}: {1}, FPS cap {2}, frame generation {3}, target {4} FPS on the counter, from {5} real FPS measured last game.": "{0}：{1}，FPS 上限 {2}，帧生成 {3}，计数器目标 {4} FPS，依据上次游戏实测的 {5} 真实 FPS。",
   "FSR Frame Generation goes up to 4× (3× and 4× are experimental).": "FSR 帧生成最高 4×（3× 和 4× 为实验性）。",
   "Auto setup": "自动设置",
   "Enter the FPS you want: the launcher picks the settings for this PC.": "输入想要的 FPS：启动器会为这台电脑选择设置。",

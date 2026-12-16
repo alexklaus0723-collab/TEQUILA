@@ -1,17 +1,19 @@
 import { LITE } from './edition'
-import { applyGraphicsPreset, applyPreset, graphicsPresets } from './graphics-presets'
+import { applyGraphicsPreset, applyPreset, graphicsPresets, graphicsSnapshot, matchesPreset } from './graphics-presets'
 import { t } from './i18n'
-import { compactGpuName } from './render'
+import { compactGpuName, settingValue } from './render'
 import { vendor } from './runtimePlan'
 import { state } from './state'
 import type { Hardware } from './types'
 import { views } from './views'
 
 // Auto setup: a preset for this PC's card, then the FPS cap and frame
-// generation for the FPS the player asked for. Nothing here is measured:
-// the only number known is about 30 real FPS in the city on an 8 GB RTX
-// 3070 with DLSS Quality, so each card tier gets the preset meant to hold
-// about 30, and frame generation multiplies that.
+// generation for the FPS the player asked for. Until this PC has played
+// on the preset, the only number known is about 30 real FPS in the city on
+// an 8 GB RTX 3070 with DLSS Quality, so each card tier gets the preset
+// meant to hold about 30, and frame generation multiplies that. After a
+// game on it, the real FPS measured there (the title's own frames, from
+// the core's log) take that guess's place.
 interface AutoPlan {
   preset: string
   frameRate: string
@@ -21,6 +23,27 @@ interface AutoPlan {
 
 const REAL_FPS = 30
 const autoKey = 'tequila.targetFps'
+const appliedKey = 'tequila.autoApplied'
+const measuredKey = 'tequila.measuredFps'
+/** Loading, the menus and shader preparation come first: not counted. */
+const WARMUP_MS = 90_000
+/** A measurement counts from this many of the title's frames. */
+const ENOUGH_FRAMES = 900
+
+/** Real FPS measured on this card with a preset: whether the cap held them down. */
+interface Measured { fps: number, capped: boolean }
+
+function load<T>(key: string, fallback: T): T {
+  try { return JSON.parse(localStorage.getItem(key) ?? '') as T } catch { return fallback }
+}
+
+function store(key: string, value: unknown): void {
+  try { localStorage.setItem(key, JSON.stringify(value)) } catch { /* session only */ }
+}
+
+function measuredFor(gpu: string | null | undefined, preset: string): Measured | undefined {
+  return load<Record<string, Measured>>(measuredKey, {})[`${gpu ?? ''}|${preset}`]
+}
 
 /** The frame generation multipliers this card can ask for (6x experimental on RTX 50; FSR's 3x and 4x experimental). */
 function multipliers(hw: Hardware | undefined): number[] {
@@ -41,19 +64,23 @@ function tierPreset(hw: Hardware | undefined): string {
   return 'balanced'
 }
 
-function autoPlan(hw: Hardware | undefined, target: number, lite = false): AutoPlan {
+/** `real`: the real FPS measured with a preset on this card, if it has been. */
+function autoPlan(hw: Hardware | undefined, target: number, lite = false, real?: (preset: string) => number | undefined): AutoPlan {
   const base = lite ? 'lite' : tierPreset(hw)
   const fps = Math.max(20, Math.min(360, Math.round(target) || 60))
+  const baseFps = real?.(base) ?? REAL_FPS
   if (fps <= 40) {
     const frameRate = fps <= 20 ? '20' : fps <= 30 ? '30' : '40'
     return { preset: base, frameRate, generation: 'off', shown: Number(frameRate) }
   }
   // 60 real frames: the title's own upscaler, no generated frames. Only
   // where the card is meant for more than the Lite preset.
+  // A preset measured at 60 needs no other.
+  if (fps <= 60 && baseFps >= 57) return { preset: base, frameRate: '60', generation: 'off', shown: 60 }
   if (fps <= 60 && base !== 'lite') return { preset: 'sixty', frameRate: '60', generation: 'off', shown: 60 }
   const steps = multipliers(hw)
-  const times = steps.find(step => REAL_FPS * step >= fps) ?? steps[steps.length - 1]
-  return { preset: base, frameRate: '60', generation: `${times}x`, shown: REAL_FPS * times }
+  const times = steps.find(step => baseFps * step >= fps) ?? steps[steps.length - 1]
+  return { preset: base, frameRate: '60', generation: `${times}x`, shown: Math.round(baseFps * times) }
 }
 
 function savedTarget(): number {
@@ -64,7 +91,9 @@ let lastNote = ''
 
 function applyAutoPlan(target: number): void {
   if (state.hardwarePending) return
-  const plan = autoPlan(state.hardware, target, LITE)
+  const gpu = state.hardware?.gpu
+  const plan = autoPlan(state.hardware, target, LITE, preset => measuredFor(gpu, preset)?.fps)
+  const measured = measuredFor(gpu, plan.preset === 'sixty' ? 'sixty' : (LITE ? 'lite' : tierPreset(state.hardware)))
   try { localStorage.setItem(autoKey, String(Math.round(target))) } catch { /* session only */ }
   applyGraphicsPreset(plan.preset)
   // The preset's own frame generation stays where the plan agrees.
@@ -73,14 +102,50 @@ function applyAutoPlan(target: number): void {
   const pins = state.config.linux?.pins
   for (const key of Object.keys(settings)) if (pins?.[key as keyof typeof pins]) delete settings[key]
   applyPreset({ launch: {}, settings })
+  // The game played on what this left is measured for its preset.
+  store(appliedKey, { preset: plan.preset, snapshot: graphicsSnapshot() })
   const label = graphicsPresets().find(item => item.id === plan.preset)?.label ?? plan.preset
   // 6x anywhere, and FSR above 2x, are experiments.
   const experimental = plan.generation === '6x' || (vendor(state.hardware) !== 'nvidia' && (plan.generation === '3x' || plan.generation === '4x'))
   const generation = plan.generation === 'off' ? t('Off') : plan.generation.replace('x', '×') +
     (experimental ? ` (${t('experimental')})` : '')
-  lastNote = t('{0}: {1}, FPS cap {2}, frame generation {3}, target {4} FPS on the counter. Not measured: check with F9.',
-    compactGpuName(state.hardware?.gpu), t(label), plan.frameRate, generation, String(plan.shown))
+  lastNote = measured
+    ? t('{0}: {1}, FPS cap {2}, frame generation {3}, target {4} FPS on the counter, from {5} real FPS measured last game.',
+      compactGpuName(gpu), t(label), plan.frameRate, generation, String(plan.shown), String(Math.round(measured.fps)))
+    : t('{0}: {1}, FPS cap {2}, frame generation {3}, target {4} FPS on the counter. Not measured: check with F9.',
+      compactGpuName(gpu), t(label), plan.frameRate, generation, String(plan.shown))
   views.refreshSettingsViewPreservingFocus()
+}
+
+// The game being played: what it is measured for, and its frames so far.
+let session: { key: string, cap: number, startedAt: number, frames: number, us: number } | null = null
+
+/** At the start of a game: the preset it runs on (the one auto setup left, or a preset as it stands), if any. */
+function startMeasuring(now = Date.now()): void {
+  session = null
+  const applied = load<{ preset?: string, snapshot?: string }>(appliedKey, {})
+  const preset = applied.preset && applied.snapshot === graphicsSnapshot()
+    ? applied.preset : graphicsPresets().find(matchesPreset)?.id
+  if (!preset) return
+  const cap = Number(settingValue('frame_rate')) || 0
+  session = { key: `${state.hardware?.gpu ?? ''}|${preset}`, cap, startedAt: now, frames: 0, us: 0 }
+}
+
+/** A line of the core's log: its times between the title's presents count after the warm-up. */
+function measureLine(text: string, now = Date.now()): void {
+  if (!session || now - session.startedAt < WARMUP_MS) return
+  const report = text.match(/\btimes between presents over (\d+) frames:.*\btotal interval (\d+) us\b/)
+  if (!report) return
+  const frames = Number(report[1])
+  const us = Number(report[2])
+  if (!Number.isSafeInteger(frames) || !Number.isSafeInteger(us) || frames <= 0 || us <= 0) return
+  session.frames += frames
+  session.us += us
+  if (session.frames < ENOUGH_FRAMES) return
+  const fps = session.frames * 1e6 / session.us
+  const all = load<Record<string, Measured>>(measuredKey, {})
+  all[session.key] = { fps, capped: session.cap > 0 && fps >= session.cap * 0.9 }
+  store(measuredKey, all)
 }
 
 function renderAutoRow(): { hint: string; control: string } {
@@ -93,4 +158,4 @@ function renderAutoRow(): { hint: string; control: string } {
   }
 }
 
-export { applyAutoPlan, autoPlan, multipliers, renderAutoRow, savedTarget, tierPreset }
+export { applyAutoPlan, autoPlan, measureLine, measuredFor, multipliers, renderAutoRow, savedTarget, startMeasuring, tierPreset }

@@ -1,4 +1,4 @@
-import { renderAutoRow } from '../auto-tune'
+import { measureLine, renderAutoRow, startMeasuring } from '../auto-tune'
 import { backendText } from '../backend-text'
 import { icons, segmentedTitleControls } from '../controls'
 import { updateFrameMetrics } from '../frameMetrics'
@@ -33,7 +33,10 @@ import { firstRunSubtitle, renderFirstRunSetup, showFirstRun, updateFirstRunActi
 
 function resetLiveMetrics(kind: ProcessKind): void {
   state.telemetry = { startedAt: Date.now(), fps: null, frameMs: null }
-  if (kind === 'play') state.shaderResult = undefined
+  if (kind === 'play') {
+    state.shaderResult = undefined
+    startMeasuring()
+  }
   if (kind === 'shaders') {
     state.shaderStats = new ShaderStats()
     state.shaderResult = undefined
@@ -44,6 +47,7 @@ function ingestLogMetrics(line: LogLine): void {
   const text = line.text
   if (state.process?.active && state.process.kind === 'play') {
     updateFrameMetrics(state.telemetry, text)
+    measureLine(text)
   }
   if (state.process?.active && state.process.kind === 'shaders' && state.shaderStats.ingest(text)) updateShaderDrawer()
 }

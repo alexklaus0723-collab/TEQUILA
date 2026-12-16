@@ -398,6 +398,7 @@ export default {
   "TEQUILA": "TEQUILA",
   "TEQUILA Lite": "TEQUILA Lite",
   "TEQUILA 60": "TEQUILA 60",
+  "{0}: {1}, FPS cap {2}, frame generation {3}, target {4} FPS on the counter, from {5} real FPS measured last game.": "{0}: {1}, FPS sınırı {2}, kare oluşturma {3}, sayaçta hedef {4} FPS; son oyunda ölçülen {5} gerçek FPS’e göre.",
   "FSR Frame Generation goes up to 4× (3× and 4× are experimental).": "FSR kare oluşturma 4×’e kadar çıkar (3× ve 4× deneyseldir).",
   "Auto setup": "Otomatik ayar",
   "Enter the FPS you want: the launcher picks the settings for this PC.": "İstediğin FPS’i yaz: başlatıcı bu PC için ayarları seçer.",
