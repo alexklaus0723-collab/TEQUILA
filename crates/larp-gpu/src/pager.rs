@@ -460,13 +460,19 @@ const NVIDIA_WINE_MOST: u64 = 3000 << 20;
 /// The total pool is host memory, not a hard limit on host VRAM; the card's
 /// allocations still obey the separate card-memory budget.
 ///
+/// On an 8 GB card without a target from the launch the lowered budgets are
+/// where the run starts and what a full card goes back to: with room on the
+/// card they rise toward the title's own ([`CategoryRoom`]).
+///
 /// Called from [`open`]: the title's init calls the pager's init right
 /// after it has set the budgets and has read the pool's for nothing but
 /// that call's arguments, and no hand-out comes before it. A budget is a
 /// multiple of 64 KiB. A target at or above the native pool changes nothing.
 fn lower_categories() {
+    *category_room() = None;
     let asked = ASKED.load(Relaxed) & !0xFFFF;
-    let source = if asked != 0 { "--stream-budget" } else { "auto for this card's memory" };
+    let named = asked != 0;
+    let source = if named { "--stream-budget" } else { "auto for this card's memory" };
     let physical = crate::host::host().map_or(0, |h| h.adapter_memory());
     let process = crate::cardmem::figures().map_or(0, |f| f.budget);
     // Apply PR #746 only to a discrete NVIDIA adapter under Wine.
@@ -490,6 +496,9 @@ fn lower_categories() {
     // SAFETY: init is paused in the pager's open, before any hand-out;
     // the resolved counters and ten categories are live title memory.
     let Some(categories) = (unsafe { scale_categories(t, asked) }) else { return };
+    if !named && !nvidia_wine && crate::cardmem::eight_gb_card(physical) {
+        *category_room() = Some(CategoryRoom::new(categories));
+    }
     let mb = |i: usize| categories.iter().map(|c| format!("{:.1}", c[i] as f64 / 1048576.0)).collect::<Vec<_>>().join(", ");
     tracing::info!(
         "streamed memory: the native total pool stays {} MB; category target {} MB ({}), category budgets from {} MB to {} MB",
@@ -526,6 +535,122 @@ unsafe fn scale_categories(t: &Title, asked: u64) -> Option<[[u64; 2]; CATEGORIE
         }
     }
     Some(categories)
+}
+
+/// The category budgets of an 8 GB card, by the room on it.
+///
+/// Scaled to a third of the card's budget they have the title lower its level
+/// caps however much of the card is free. So they rise a step at a time toward
+/// the title's own while the card has room, hold while the use nears the
+/// target, and go back a step at a time past it, to the lowered ones that
+/// smaller cards keep. A rise undone by the card doubles the wait for the next
+/// ([`CATEGORY_MOST_BOUNCES`]), so detail does not come and go with the use.
+#[derive(Debug)]
+struct CategoryRoom {
+    /// Each category's own budget and its lowered one.
+    range: [[u64; 2]; CATEGORIES],
+    /// Steps above the lowered budgets, up to [`CATEGORY_STEPS`]: the own ones.
+    raised: u32,
+    /// Frames in a row past the target, and with room.
+    hot: u32,
+    calm: u32,
+    bounces: u32,
+    /// The last step was a rise.
+    rose: bool,
+}
+
+const CATEGORY_STEPS: u32 = 4;
+const CATEGORY_RAISE_FRAMES: u32 = 300;
+const CATEGORY_LOWER_FRAMES: u32 = 8;
+const CATEGORY_MOST_BOUNCES: u32 = 3;
+
+static CATEGORY_ROOM: Mutex<Option<CategoryRoom>> = Mutex::new(None);
+
+fn category_room() -> std::sync::MutexGuard<'static, Option<CategoryRoom>> {
+    CATEGORY_ROOM.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+impl CategoryRoom {
+    fn new(range: [[u64; 2]; CATEGORIES]) -> Self {
+        Self { range, raised: 0, hot: 0, calm: 0, bounces: 0, rose: false }
+    }
+
+    /// One frame with the card past its target (`over`) or with room on it; the
+    /// steps raised if they changed.
+    fn step(&mut self, over: bool, room: bool) -> Option<u32> {
+        if over {
+            self.calm = 0;
+            if self.raised == 0 {
+                return None;
+            }
+            self.hot += 1;
+            if self.hot < CATEGORY_LOWER_FRAMES {
+                return None;
+            }
+            self.hot = 0;
+            if std::mem::take(&mut self.rose) {
+                self.bounces = (self.bounces + 1).min(CATEGORY_MOST_BOUNCES);
+            }
+            self.raised -= 1;
+            return Some(self.raised);
+        }
+        self.hot = 0;
+        if !room {
+            self.calm = 0;
+            return None;
+        }
+        self.calm += 1;
+        if self.calm < CATEGORY_RAISE_FRAMES << self.bounces {
+            return None;
+        }
+        self.calm = 0;
+        if self.raised == CATEGORY_STEPS {
+            self.bounces = self.bounces.saturating_sub(1);
+            return None;
+        }
+        self.raised += 1;
+        self.rose = true;
+        Some(self.raised)
+    }
+
+    /// The budgets at the steps raised, in whole 64 KiB but for the title's own.
+    fn budgets(&self) -> [u64; CATEGORIES] {
+        self.range.map(|[own, low]| {
+            if self.raised >= CATEGORY_STEPS {
+                own
+            } else {
+                let more = own.saturating_sub(low) * u64::from(self.raised) / u64::from(CATEGORY_STEPS);
+                low + (more & !0xFFFF)
+            }
+        })
+    }
+}
+
+/// One frame's step of the category budgets ([`CategoryRoom`]); called by
+/// `crate::cardmem` `pressure_tick` alone, which serializes it.
+pub(crate) fn category_tick(over: bool, room: bool) {
+    let (raised, budgets) = {
+        let mut held = category_room();
+        let Some(c) = held.as_mut() else { return };
+        let Some(raised) = c.step(over, room) else { return };
+        (raised, c.budgets())
+    };
+    // Not under our own lock: init holds the title's when it takes ours.
+    {
+        let l = Locked::take();
+        for (i, &budget) in budgets.iter().enumerate() {
+            // SAFETY: the title's ten category budgets, eight bytes each in its
+            // image, written under its lock as the pool's budget is.
+            unsafe { ((l.0.categories + i * 8) as *mut u64).write_volatile(budget) };
+        }
+    }
+    tracing::info!(
+        raised,
+        of = CATEGORY_STEPS,
+        total_mb = budgets.iter().sum::<u64>() >> 20,
+        card_over = over,
+        "streamed memory: category budgets follow the room on the card (0: lowered for it, the most: the title's own)"
+    );
 }
 
 /// Whole 64 KiB pages for a non-empty arena reservation that fits `u32` page indices.
@@ -1938,6 +2063,12 @@ fn elastic_arm(arena: u64) {
     ELASTIC_MOST.store(own.max(arena), Relaxed);
 }
 
+/// Whether the pool's use is under nine tenths of the most its elastic budget
+/// rises to.
+pub(crate) fn pool_may_grow(used: u64) -> bool {
+    u128::from(used) * 10 < u128::from(ELASTIC_MOST.load(Relaxed)) * 9
+}
+
 /// The elastic budget's next value: `budget` now, `base` and `most` its
 /// bounds, the pool's use `used`, refusals for the budget this frame,
 /// `calm` frames without any, and the card's use against its target, of it
@@ -2168,6 +2299,38 @@ mod tests {
         assert_eq!(elastic_next(raised, base, most, 1500 * MB, 0, 10, 4000 * MB, 0, target), raised);
         // At the lowered budget nothing goes lower.
         assert_eq!(elastic_next(base, base, most, 100 * MB, 0, ELASTIC_CALM, 6000 * MB, 0, target), base);
+    }
+
+    #[test]
+    fn category_budgets_rise_with_room_hold_near_the_target_and_return_past_it() {
+        const MIB: u64 = 1 << 20;
+        let mut range = [[0u64; 2]; CATEGORIES];
+        range[0] = [1029 * MIB, 626 * MIB + 0x10000];
+        range[1] = [96 * MIB, 58 * MIB];
+        let lowered = range.map(|[_, low]| low);
+        let run = |c: &mut CategoryRoom, over, room, frames: u32| {
+            (0..frames).filter_map(|_| c.step(over, room)).collect::<Vec<_>>()
+        };
+        let mut c = CategoryRoom::new(range);
+        assert_eq!(c.budgets(), lowered);
+        // Near the target: neither way.
+        assert!(run(&mut c, false, false, 10_000).is_empty());
+        assert_eq!(run(&mut c, false, true, CATEGORY_RAISE_FRAMES), [1]);
+        let first = c.budgets();
+        assert!(first[0] > lowered[0] && first[0] < range[0][0]);
+        assert!(first.iter().all(|b| b.is_multiple_of(0x10000)));
+        assert_eq!(run(&mut c, false, true, CATEGORY_RAISE_FRAMES * 3), [2, 3, 4]);
+        assert_eq!(c.budgets(), range.map(|[own, _]| own));
+        assert!(run(&mut c, false, true, 10_000).is_empty());
+        assert!(run(&mut c, false, false, 10_000).is_empty());
+        // Past the target: back to the lowered ones within a second, and no less.
+        assert!(run(&mut c, true, false, CATEGORY_LOWER_FRAMES - 1).is_empty());
+        assert_eq!(c.step(true, false), Some(3));
+        assert_eq!(run(&mut c, true, false, 1000), [2, 1, 0]);
+        assert_eq!(c.budgets(), lowered);
+        // Undone by the card: twice the wait before the next rise.
+        assert!(run(&mut c, false, true, CATEGORY_RAISE_FRAMES * 2 - 1).is_empty());
+        assert_eq!(c.step(false, true), Some(1));
     }
 
     #[test]

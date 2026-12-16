@@ -6089,8 +6089,9 @@ mod registry_tests {
     #[test]
     fn texture_reader_sizing_and_routing() {
         assert_eq!(texture_threads(12, None), 2);
-        // <=16 logical threads keep two readers (`mips::pool_workers`).
-        assert_eq!(texture_threads(16, None), 2);
+        // Under 16 logical threads keep two readers (`mips::pool_workers`).
+        assert_eq!(texture_threads(15, None), 2);
+        assert_eq!(texture_threads(16, None), 3);
         assert_eq!(texture_threads(18, None), 3);
         assert_eq!(texture_threads(12, Some(" 1 ")), 1);
         assert_eq!(texture_threads(12, Some("8")), 8);

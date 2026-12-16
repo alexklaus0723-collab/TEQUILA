@@ -243,6 +243,9 @@ extern "system" fn create_queue(
 /// VictoryX-dev/Revive#107. Keep the console budget for low or unknown RAM.
 fn staging_floor(ram_gib: Option<u64>) -> u64 {
     match ram_gib {
+        // Twelve readers on a 32 GB PC (`memory_cap`): a few large archive reads
+        // must not leave the others waiting for staging.
+        Some(28..) => 192 << 20,
         Some(20..) => 96 << 20,
         Some(14..) => 64 << 20,
         _ => STAGING,
@@ -478,6 +481,9 @@ struct Lanes {
     busy_primaries: usize,
     /// No backlog probes when no burst worker started.
     burst_threshold: Option<usize>,
+    /// A read that has waited long is urgent without the translators' opt-in
+    /// yield too ([`AGED_BOOST_THREADS`]).
+    aged_boost: bool,
     /// Threads currently waiting on `Scheduler::finished` (`queue` full / `close_lane`).
     finished_waiters: usize,
 }
@@ -642,6 +648,7 @@ fn scheduler() -> Option<&'static Scheduler> {
                 primary_workers: 0,
                 busy_primaries: 0,
                 burst_threshold: None,
+                aged_boost: false,
                 finished_waiters: 0,
             }),
             work: Condvar::new(),
@@ -679,6 +686,7 @@ fn scheduler() -> Option<&'static Scheduler> {
             let mut lanes = scheduler.lock();
             lanes.primary_workers = started;
             lanes.burst_threshold = (burst_started > 0).then_some((started * 2).max(4));
+            lanes.aged_boost = crate::modules::placement::effective_frame_threads() >= AGED_BOOST_THREADS;
         }
         tracing::info!(
             workers = started,
@@ -731,6 +739,12 @@ fn depth_now() -> (usize, usize) {
         .fold((0, 0), |(w, r), l| (w + l.reads.len(), r + l.running.len()))
 }
 
+/// Logical processors from which reader zero may match the frame threads for
+/// an aged read by default. Hosts with more than 16 boost both leading readers
+/// already ([`active_priority`]), so this adds 8C/16T CPUs alone: one thread,
+/// for the one read. Smaller CPUs still need the translators' opt-in yield.
+const AGED_BOOST_THREADS: usize = 16;
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum ReadBoost {
     None,
@@ -739,8 +753,8 @@ enum ReadBoost {
 }
 
 impl ReadBoost {
-    fn for_read(burst: bool, waiting: usize, class: usize, age: Duration, stream_yield: bool) -> Self {
-        if stream_yield && (age >= Duration::from_millis(30) || class >= 2 && age >= Duration::from_millis(10)) {
+    fn for_read(burst: bool, waiting: usize, class: usize, age: Duration, aged: bool) -> Self {
+        if aged && (age >= Duration::from_millis(30) || class >= 2 && age >= Duration::from_millis(10)) {
             Self::Urgent
         } else if burst || waiting >= 8 || age >= Duration::from_millis(4) {
             Self::Normal
@@ -992,7 +1006,7 @@ impl Lanes {
             into,
             staging,
             queued: submitted.stamp,
-            boost: ReadBoost::for_read(burst, waiting, class, submitted.at.elapsed(), stream_yield),
+            boost: ReadBoost::for_read(burst, waiting, class, submitted.at.elapsed(), stream_yield || self.aged_boost),
         })
     }
 
@@ -2106,6 +2120,7 @@ mod queue_tests {
             primary_workers: 2,
             busy_primaries: 0,
             burst_threshold: Some(4),
+            aged_boost: false,
             finished_waiters: 0,
         }
     }
@@ -2265,6 +2280,9 @@ mod queue_tests {
         assert_eq!(staging_floor(Some(14)), 64 << 20);
         assert_eq!(staging_floor(Some(19)), 64 << 20);
         assert_eq!(staging_floor(Some(20)), 96 << 20);
+        assert_eq!(staging_floor(Some(27)), 96 << 20);
+        // What Windows reports of 32 GB.
+        assert_eq!(staging_floor(Some(31)), 192 << 20);
         let limit = scratch::RETAIN_CAP as u32;
         assert_eq!(staging_bytes(&test_req(limit, 0)), 0);
         assert_eq!(staging_bytes(&test_req(limit + 1, 0)), u64::from(limit + 1));
@@ -2322,6 +2340,28 @@ mod queue_tests {
                 assert_eq!(active_priority(0, false, true, boost, false, reader), 0);
                 assert_eq!(active_priority(0, false, true, boost, true, reader), i32::from(reader < 2));
             }
+        }
+    }
+
+    #[test]
+    fn an_aged_read_is_urgent_by_default_where_the_host_allows_it() {
+        for (aged_boost, ms, boost) in [
+            (false, 40, ReadBoost::Normal),
+            (true, 5, ReadBoost::Normal),
+            (true, 40, ReadBoost::Urgent),
+        ] {
+            let mut lanes = test_lanes(STAGING);
+            lanes.aged_boost = aged_boost;
+            lanes.lanes.insert(1, Lane::new(0, 16));
+            push_read(&mut lanes, 1, 4096);
+            let front = lanes.lanes.get_mut(&1).unwrap().reads.front_mut().unwrap();
+            front.2.at -= Duration::from_millis(ms);
+            let job = lanes.start().unwrap();
+            assert_eq!(job.boost, boost, "{aged_boost} {ms}");
+            // One reader, and only on the host that shares its cores.
+            assert_eq!(active_priority(0, false, true, job.boost, false, 0), i32::from(boost == ReadBoost::Urgent));
+            assert_eq!(active_priority(0, false, true, job.boost, false, 1), 0);
+            lanes.finish(&job, Ok(()));
         }
     }
 

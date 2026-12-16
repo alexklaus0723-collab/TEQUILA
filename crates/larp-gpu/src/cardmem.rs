@@ -119,11 +119,16 @@ const EIGHT_GB_MOST: u64 = 7372 << 20;
 fn card_most(asked: u64, dedicated: u64) -> u64 {
     if asked != 0 {
         asked
-    } else if dedicated > EIGHT_GB_MOST && dedicated <= 8 << 30 {
+    } else if eight_gb_card(dedicated) {
         EIGHT_GB_MOST
     } else {
         u64::MAX
     }
+}
+
+/// Whether a card of `dedicated` bytes of its own memory is an 8 GB one.
+pub(crate) fn eight_gb_card(dedicated: u64) -> bool {
+    dedicated > EIGHT_GB_MOST && dedicated <= 8 << 30
 }
 
 /// The card's own memory in bytes, asked once: it does not change in a run.
@@ -155,6 +160,12 @@ impl Figures {
     /// Respect a lower launch budget. A zero DXGI budget gives no usable limit.
     pub(crate) fn over_budget(&self) -> bool {
         self.budget != 0 && self.used > self.budget
+    }
+
+    /// Whether the use leaves [`Figures::reserve`] free under the target: room
+    /// for streamed textures to take back the detail they gave up.
+    fn roomy(&self) -> bool {
+        self.budget != 0 && self.used.saturating_add(self.reserve()) <= self.target()
     }
 
     /// Adapted from Testgithub-cpu's VODKA #1377. Keep the nearest band
@@ -332,8 +343,10 @@ pub(crate) fn adaptive_drop(level: u32, band: u32) -> u32 {
 /// [`LOWER_FRAMES`] frames (no refusals, the pool under nine tenths of its
 /// budget, pressure above the card's floor), the calm
 /// asked for doubling each time a lowering is undone soon after
-/// ([`BOUNCE_FRAMES`]), up to [`MOST_BOUNCES`] doublings. A card with room
-/// stays at level 0: nothing changes there.
+/// ([`BOUNCE_FRAMES`]), up to [`MOST_BOUNCES`] doublings. With room on the card
+/// and in the pool ([`Sample::roomy`]) the calm is [`ROOMY_LOWER_FRAMES`] and a
+/// full pool does not hold the level: the elastic budget takes what comes back.
+/// A card with room stays at level 0: nothing changes there.
 /// (LarpCity PR #5691.)
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Pressure {
@@ -357,6 +370,9 @@ pub(crate) struct Sample {
     pub(crate) pool_milli: u64,
     /// The level the card alone asks for, or zero without a usable budget.
     pub(crate) card_floor: u32,
+    /// The card has room under its target ([`Figures::roomy`]) and the pool can
+    /// still grow: thinned textures may come back at once.
+    pub(crate) roomy: bool,
 }
 
 pub(crate) const MOST_PRESSURE: u32 = 4;
@@ -365,6 +381,7 @@ pub(crate) const MOST_PRESSURE: u32 = 4;
 const CARD_OVER_MOST: u32 = 2;
 const RAISE_FRAMES: u32 = 8;
 const LOWER_FRAMES: u32 = 450;
+const ROOMY_LOWER_FRAMES: u32 = 150;
 const BOUNCE_FRAMES: u32 = 300;
 const MOST_BOUNCES: u32 = 3;
 
@@ -398,12 +415,13 @@ impl Pressure {
             return None;
         }
         self.hot = 0;
-        if s.pool_milli >= 900 || self.level == floor {
+        if (s.pool_milli >= 900 && !s.roomy) || self.level == floor {
             self.calm = 0;
             return None;
         }
         self.calm += 1;
-        if self.level > 0 && self.calm >= LOWER_FRAMES << self.bounces {
+        let calm = if s.roomy { ROOMY_LOWER_FRAMES } else { LOWER_FRAMES };
+        if self.level > 0 && self.calm >= calm << self.bounces {
             self.calm = 0;
             self.level -= 1;
             self.since_lower = 0;
@@ -500,7 +518,12 @@ pub(crate) fn pressure_tick(frame: u64) {
     let card_floor = card.as_ref().map_or(0, Figures::pressure_floor);
     let pool_milli = if budget == 0 { 0 } else { (u128::from(used) * 1000 / u128::from(budget)) as u64 };
     let shortage = shortage(refused, delta.space, budget, next_budget);
-    if let Some(level) = p.step(Sample { refused: shortage, pool_milli, card_floor }) {
+    let card_roomy = card.as_ref().is_some_and(Figures::roomy);
+    let roomy = card_roomy && crate::pager::pool_may_grow(used);
+    let stepped = p.step(Sample { refused: shortage, pool_milli, card_floor, roomy });
+    // Bands come back before the categories take more.
+    crate::pager::category_tick(card_floor != 0, card_roomy && refused == 0 && p.level == 0);
+    if let Some(level) = stepped {
         PRESSURE_LEVEL.store(u64::from(level), Relaxed);
         tracing::info!(
             level,
@@ -987,8 +1010,8 @@ mod tests {
     }
 
     // LarpCity PR #5691: the streaming pressure.
-    const PRESSED: Sample = Sample { refused: 1000, pool_milli: 1000, card_floor: 0 };
-    const CALM: Sample = Sample { refused: 0, pool_milli: 700, card_floor: 0 };
+    const PRESSED: Sample = Sample { refused: 1000, pool_milli: 1000, card_floor: 0, roomy: false };
+    const CALM: Sample = Sample { refused: 0, pool_milli: 700, card_floor: 0, roomy: false };
     const OVER_TARGET: Sample = Sample { card_floor: CARD_OVER_MOST, ..CALM };
 
     fn run(p: &mut Pressure, s: Sample, frames: u32) -> Vec<u32> {
@@ -1082,6 +1105,32 @@ mod tests {
         // The card past its target presses as refusals do.
         let mut q = Pressure::default();
         assert_eq!(run(&mut q, OVER_TARGET, RAISE_FRAMES), [1]);
+    }
+
+    #[test]
+    fn room_on_the_card_brings_detail_back_soon_even_with_a_full_pool() {
+        let mut p = Pressure::default();
+        run(&mut p, PRESSED, RAISE_FRAMES * MOST_PRESSURE);
+        let roomy = Sample { pool_milli: 990, roomy: true, ..CALM };
+        assert!(run(&mut p, roomy, ROOMY_LOWER_FRAMES - 1).is_empty());
+        assert_eq!(p.step(roomy), Some(3));
+        assert_eq!(run(&mut p, roomy, ROOMY_LOWER_FRAMES * 3), [2, 1, 0]);
+        // Undone at once: the next calm is twice as long, as without room.
+        assert_eq!(run(&mut p, PRESSED, RAISE_FRAMES), [1]);
+        assert!(run(&mut p, roomy, ROOMY_LOWER_FRAMES * 2 - 1).is_empty());
+        assert_eq!(p.step(roomy), Some(0));
+    }
+
+    #[test]
+    fn the_card_is_roomy_until_the_use_reaches_the_reserve_under_the_target() {
+        let f = Figures { budget: EIGHT_GB_BUDGET, system: EIGHT_GB_BUDGET, used: 0 };
+        let edge = f.target() - f.reserve();
+        assert!(f.roomy());
+        assert!(Figures { used: edge, ..f }.roomy());
+        assert!(!Figures { used: edge + 1, ..f }.roomy());
+        // Between the two nothing is thinned and nothing more is taken.
+        assert_eq!(Figures { used: f.target(), ..f }.pressure_floor(), 0);
+        assert!(!Figures { budget: 0, system: 0, used: 0 }.roomy());
     }
 
     #[test]
