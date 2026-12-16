@@ -1980,3 +1980,9 @@ html[dir="rtl"] .select-native[data-option="resolution"]:has(option:checked:not(
   margin: 0;
   background: var(--raise);
 }
+
+/* TEQUILA: the credit to VODKA under the version, small. */
+.setting-desc.tequila-credit {
+  font-size: 10.5px;
+  opacity: 0.55;
+}

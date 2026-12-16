@@ -301,7 +301,8 @@ test('manual checking keeps the trigger focusable, ignores duplicates and shows 
     await pending
     assert.equal(check['aria-disabled'], 'false')
     assert.ok(!check.disabled)
-    assert.match(rail['aria-label'], /0\.7\.1.*0\.7\.2/)
+    // TEQUILA shows its own version, not the core's.
+    assert.match(rail['aria-label'], /TEQUILA v1\.0.*0\.7\.2/)
     assert.match(rail.innerHTML, /compact-update.*<svg\/>.*0\.7\.2/)
   }
 })
