@@ -1,3 +1,5 @@
+import { EDITION_NAME, LITE } from './edition'
+import { applyGraphicsPreset } from './graphics-presets'
 import { editRunner, resolvePendingImport, runRunnerAction } from './runner-actions'
 import type { DiagnosticLogLine, DiagnosticStatus } from './api/diagnostics'
 import { listenForProcessStatus } from './api/launcherShell'
@@ -546,6 +548,27 @@ async function detectHardware(): Promise<void> {
     const meta = el('topbar-meta')
     if (meta && state.tab === 'Play') meta.textContent = getTopbarSubtitle()
   }
+}
+
+// TEQUILA Lite starts on its preset once; later changes are the player's.
+function startLite(): void {
+  if (!LITE) return
+  const key = 'tequila.litePresetApplied'
+  try {
+    if (localStorage.getItem(key)) return
+    localStorage.setItem(key, '1')
+  } catch { /* session only: apply it this time */ }
+  applyGraphicsPreset('lite')
+}
+
+document.title = EDITION_NAME
+// After startup and GPU detection, so the preset picks FSR or DLSS.
+if (LITE) {
+  const liteWatch = window.setInterval(() => {
+    if (!state.ready || state.hardwarePending) return
+    window.clearInterval(liteWatch)
+    startLite()
+  }, 250)
 }
 
 void main().catch(error => {

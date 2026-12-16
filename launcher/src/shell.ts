@@ -1,5 +1,6 @@
 import { requiredSetupFailure, syncRunnerControls } from './runner-settings'
 import { actionbar, requestPlayAfterFocus, updateActionbar, updateTopbarLiveChip } from './actionbar'
+import { EDITION_NAME } from './edition'
 import { applyGraphicsPreset } from './graphics-presets'
 import { handleFitAction } from './vram-fit'
 import { setPlayWhenDone } from './preparation'
@@ -679,8 +680,9 @@ function mountShell(): void {
 
       <div class="shell">
         <aside class="rail" aria-label="${tx('Launcher navigation')}">
-          <div class="wordmark" data-tauri-drag-region aria-label="TEQUILA">
+          <div class="wordmark" data-tauri-drag-region aria-label="${EDITION_NAME}">
             <span class="wordmark-name" data-tauri-drag-region>TEQUILA</span>
+            ${EDITION_NAME === 'TEQUILA' ? '' : '<span class="wordmark-by" data-tauri-drag-region>LITE</span>'}
           </div>
           <nav class="rail-nav" role="tablist" aria-orientation="vertical" aria-label="${tx('Primary views')}">
             ${Object.entries(pages).map(
