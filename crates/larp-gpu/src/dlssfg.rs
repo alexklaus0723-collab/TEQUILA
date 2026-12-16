@@ -119,9 +119,11 @@ const OVER_REST: D3D12_RESOURCE_STATES = D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOU
 /// run.
 const FAILURES_TO_GIVE_UP: u32 = 8;
 
-/// The frames FSR generates to one of the title's: the one between two of
-/// them (`frame-interpolation.md`).
-const FSR_MOST: u32 = 1;
+/// The frames FSR may generate to one of the title's: AMD documents the
+/// one between two of them (`frame-interpolation.md`); up to three (4x) is
+/// an experiment that steps down to one where the runtime refuses it
+/// ([`crate::fsrfg::most`]).
+const FSR_MOST: u32 = crate::fsrfg::MULTI_MOST;
 
 /// What generates the frames.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -212,6 +214,7 @@ fn most_now(generator: Generator, offered: u32) -> u32 {
     let base = most_for(generator, offered, DLSS_MOST.load(Relaxed));
     match (generator, crate::streamline::stepped_down_max()) {
         (Generator::Dlss, Some(cap)) => base.min(cap),
+        (Generator::Fsr, _) => base.min(crate::fsrfg::most()),
         _ => base,
     }
 }
@@ -1704,6 +1707,8 @@ pub(crate) fn present(
     let mut made = None;
     // Why the generation failed, if it did.
     let mut failure: Option<String> = None;
+    // How many FSR generated: `each`, or one where it refused more.
+    let mut generated_now = each;
     let swap_chain = p.swap_chain.as_raw();
     let frame_ms = p.step.as_secs_f32() * 1000.0;
     let ran = p.run(host, |list| {
@@ -1725,6 +1730,14 @@ pub(crate) fn present(
             crate::barriers::record_textures(list, &read);
             list.ResourceBarrier(&[transition(&pictures.kept, PICTURE_REST, D3D12_RESOURCE_STATE_COPY_DEST)]);
             list.CopyResource(&pictures.kept, &shown.texture);
+            // FSR beyond 2x is an experiment: a runtime that took the count
+            // but wrote fewer pictures shows the title's own early, never
+            // what an earlier frame left there.
+            for extra in pictures.generated.iter().skip(1) {
+                list.ResourceBarrier(&[transition(extra, PICTURE_REST, D3D12_RESOURCE_STATE_COPY_DEST)]);
+                list.CopyResource(extra, &shown.texture);
+                list.ResourceBarrier(&[transition(extra, D3D12_RESOURCE_STATE_COPY_DEST, PICTURE_REST)]);
+            }
             for ((ours, _), plane) in pictures.over.iter().zip(over) {
                 list.ResourceBarrier(&[transition(ours, OVER_REST, D3D12_RESOURCE_STATE_COPY_DEST)]);
                 list.CopyResource(ours, &plane.0.texture);
@@ -1749,7 +1762,7 @@ pub(crate) fn present(
                     depth: &inputs.copies.depth,
                     vectors: &inputs.copies.vectors,
                     picture: &pictures.kept,
-                    output: &pictures.generated[0],
+                    outputs: &pictures.generated,
                     size,
                     format,
                     render: inputs.render,
@@ -1764,7 +1777,10 @@ pub(crate) fn present(
                     right,
                     forward,
                 };
-                failure = feature.context.generate(list, &frame).err();
+                match feature.context.generate(list, &frame) {
+                    Ok(made) => generated_now = made,
+                    Err(why) => failure = Some(why),
+                }
                 let to_show: Vec<_> = pictures
                     .generated
                     .iter()
@@ -1821,6 +1837,7 @@ pub(crate) fn present(
     p.anew = false;
     p.earlier = Some(view);
     RESETS.fetch_add(u64::from(reset), Relaxed);
+    let each = generated_now.clamp(1, each);
     GENERATED[generator.index()].fetch_add(u64::from(each), Relaxed);
     // The first generated frame now; the others and the title's own at
     // even steps of its frame time.

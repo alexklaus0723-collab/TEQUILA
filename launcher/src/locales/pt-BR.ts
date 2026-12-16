@@ -398,6 +398,7 @@ export default {
   "TEQUILA": "TEQUILA",
   "TEQUILA Lite": "TEQUILA Lite",
   "TEQUILA 60": "TEQUILA 60",
+  "FSR Frame Generation goes up to 4× (3× and 4× are experimental).": "A geração de quadros FSR vai até 4× (3× e 4× são experimentais).",
   "Auto setup": "Configuração automática",
   "Enter the FPS you want: the launcher picks the settings for this PC.": "Digite os FPS que você quer: o launcher escolhe as configurações para este PC.",
   "Target FPS": "FPS desejado",

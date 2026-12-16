@@ -22,9 +22,9 @@ interface AutoPlan {
 const REAL_FPS = 30
 const autoKey = 'tequila.targetFps'
 
-/** The frame generation multipliers this card can ask for (6x experimental, RTX 50). */
+/** The frame generation multipliers this card can ask for (6x experimental on RTX 50; FSR's 3x and 4x experimental). */
 function multipliers(hw: Hardware | undefined): number[] {
-  if (vendor(hw) !== 'nvidia') return [2]
+  if (vendor(hw) !== 'nvidia') return [2, 3, 4]
   if (hw?.arch === 'blackwell') return [2, 3, 4, 6]
   if (hw?.arch === 'ada') return [2, 3, 4]
   return [2]
@@ -74,8 +74,10 @@ function applyAutoPlan(target: number): void {
   for (const key of Object.keys(settings)) if (pins?.[key as keyof typeof pins]) delete settings[key]
   applyPreset({ launch: {}, settings })
   const label = graphicsPresets().find(item => item.id === plan.preset)?.label ?? plan.preset
+  // 6x anywhere, and FSR above 2x, are experiments.
+  const experimental = plan.generation === '6x' || (vendor(state.hardware) !== 'nvidia' && (plan.generation === '3x' || plan.generation === '4x'))
   const generation = plan.generation === 'off' ? t('Off') : plan.generation.replace('x', '×') +
-    (plan.generation === '6x' ? ` (${t('experimental')})` : '')
+    (experimental ? ` (${t('experimental')})` : '')
   lastNote = t('{0}: {1}, FPS cap {2}, frame generation {3}, target {4} FPS on the counter. Not measured: check with F9.',
     compactGpuName(state.hardware?.gpu), t(label), plan.frameRate, generation, String(plan.shown))
   views.refreshSettingsViewPreservingFocus()

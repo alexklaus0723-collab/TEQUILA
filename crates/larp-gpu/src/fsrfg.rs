@@ -2,7 +2,11 @@
 //! generators, through AMD's runtime ([`crate::ffx`]), which runs the newest
 //! version the card has (FSR 4's frame generation on the cards that have
 //! it, else FSR 3.1's frame interpolation). It generates one frame to each
-//! of the title's.
+//! of the title's, or, as an experiment, up to three (4x): AMD's dispatch
+//! takes a count and up to four outputs (`ffx_framegeneration.h`), though
+//! AMD documents and ships only one. Where the runtime refuses more than
+//! one, the generation steps down to one for the rest of the run
+//! ([`most`]).
 //!
 //! It is driven by hand (`frame-interpolation-api.md`, "Dispatch frame
 //! generation"): AMD's replacement swap chain is not made, since
@@ -27,7 +31,7 @@
 //! of its presenting side.
 
 use std::ffi::c_void;
-use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
 
 use windows::Win32::Graphics::Direct3D12::{ID3D12GraphicsCommandList, ID3D12Resource};
 use windows::Win32::Graphics::Dxgi::Common::{
@@ -36,6 +40,19 @@ use windows::Win32::Graphics::Dxgi::Common::{
 use windows::core::Interface;
 
 use crate::ffx::{self, Header, OK, Resource};
+
+/// The most frames asked of one generation: AMD's dispatch has four
+/// outputs; three generated make 4x.
+pub(crate) const MULTI_MOST: u32 = 3;
+
+/// The runtime refused a generation of more than one frame: one from then on.
+static MULTI_REFUSED: AtomicBool = AtomicBool::new(false);
+
+/// The most frames a generation is asked for now: [`MULTI_MOST`] until the
+/// runtime refuses more than one, then one.
+pub(crate) fn most() -> u32 {
+    if MULTI_REFUSED.load(Relaxed) { 1 } else { MULTI_MOST }
+}
 
 /// `FfxApiCreateContextFramegenerationFlags`.
 const MOTION_VECTORS_AT_OUTPUT: u32 = 1 << 1;
@@ -296,10 +313,11 @@ pub(crate) struct Frame<'a> {
     /// a shader's read outside the pixel stage.
     pub depth: &'a ID3D12Resource,
     pub vectors: &'a ID3D12Resource,
-    /// The title's picture, in the same state; and the generated one's
-    /// texture, in the state of unordered access. Each is left as it was.
+    /// The title's picture, in the same state; and the generated ones'
+    /// textures (one to four, in the order they are shown), in the state of
+    /// unordered access. Each is left as it was.
     pub picture: &'a ID3D12Resource,
-    pub output: &'a ID3D12Resource,
+    pub outputs: &'a [ID3D12Resource],
     pub size: [u32; 2],
     pub format: DXGI_FORMAT,
     pub render: [u32; 2],
@@ -355,13 +373,19 @@ impl Context {
         Ok(Context { handle, size, max_render: render, next: AtomicU64::new(0), provider, memory })
     }
 
-    /// Records the generation of the frame before `f`'s picture on `list`;
-    /// Err: the call that failed and its code.
-    pub(crate) fn generate(&self, list: &ID3D12GraphicsCommandList, f: &Frame) -> Result<(), String> {
+    /// Records the generation of the frames before `f`'s picture on `list`;
+    /// Ok: how many were generated, into the first of `f.outputs` (fewer
+    /// than asked where the runtime refused more than one); Err: the call
+    /// that failed and its code.
+    pub(crate) fn generate(&self, list: &ID3D12GraphicsCommandList, f: &Frame) -> Result<u32, String> {
         let api = ffx::api().ok_or("no FidelityFX runtime")?;
         if ffx::device_removed() {
             return Err("the host device is removed".to_owned());
         }
+        let Some(first) = f.outputs.first() else {
+            return Err("no texture for the generated frame".to_owned());
+        };
+        let output = if f.outputs.iter().all(|o| dims(o) == dims(first)) { dims(first) } else { [0, 0] };
         let unfit = unfit_frame(
             self.size,
             self.max_render,
@@ -370,7 +394,7 @@ impl Context {
             dims(f.depth),
             dims(f.vectors),
             dims(f.picture),
-            dims(f.output),
+            output,
         );
         if let Some(why) = unfit {
             return Err(format!("the frame is not given to the context: {why}"));
@@ -426,15 +450,18 @@ impl Context {
         if result != OK {
             return Err(format!("the preparation returned FidelityFX {result}"));
         }
+        let asked = (f.outputs.len() as u32).min(most()).max(1);
         let mut outputs = [Resource::NONE; 4];
-        outputs[0] = ffx::resource(f.output, ffx::STATE_UNORDERED_ACCESS);
+        for (slot, output) in outputs.iter_mut().zip(f.outputs.iter().take(asked as usize)) {
+            *slot = ffx::resource(output, ffx::STATE_UNORDERED_ACCESS);
+        }
         let (transfer, luminance) = transfer_and_luminance(f.format);
-        let generate = Generate {
+        let mut generate = Generate {
             header: Header::new(ffx::DISPATCH_FRAMEGENERATION),
             list: list.as_raw(),
             picture: ffx::resource(f.picture, ffx::STATE_COMPUTE_READ),
             outputs,
-            count: 1,
+            count: asked,
             reset: f.reset,
             transfer,
             luminance,
@@ -443,10 +470,29 @@ impl Context {
         };
         // SAFETY: as above.
         let result = unsafe { (api.dispatch)(&mut handle, &generate.header) };
-        if result != OK {
+        if result == OK {
+            return Ok(asked);
+        }
+        if asked > 1 {
+            // The experiment's step down: the same frame asked for one.
+            MULTI_REFUSED.store(true, Relaxed);
+            tracing::warn!(
+                asked,
+                result,
+                "FSR frame generation: the runtime refused {asked} frames to each of the title's; one (2x) from now on"
+            );
+            generate.count = 1;
+            for slot in &mut generate.outputs[1..] {
+                *slot = Resource::NONE;
+            }
+            // SAFETY: as above.
+            let result = unsafe { (api.dispatch)(&mut handle, &generate.header) };
+            if result == OK {
+                return Ok(1);
+            }
             return Err(format!("the generation returned FidelityFX {result}"));
         }
-        Ok(())
+        Err(format!("the generation returned FidelityFX {result}"))
     }
 }
 

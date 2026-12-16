@@ -31,11 +31,11 @@ test('the card picks the preset meant to hold about 30 real FPS', () => {
   assert.equal(s.tierPreset({ ...rtx3070, vramBytes: gib(6) }), 'performance')
 })
 
-test('frame generation goes no higher than the card can: 6x only on RTX 50', () => {
+test('frame generation goes no higher than the card can: 6x only on RTX 50, FSR to 4x', () => {
   assert.deepEqual([...s.multipliers(rtx5060)], [2, 3, 4, 6])
   assert.deepEqual([...s.multipliers(rtx4090)], [2, 3, 4])
   assert.deepEqual([...s.multipliers(rtx3070)], [2])
-  assert.deepEqual([...s.multipliers(radeon780m)], [2])
+  assert.deepEqual([...s.multipliers(radeon780m)], [2, 3, 4])
 })
 
 test('the target FPS sets the cap and the multiplier', () => {
@@ -49,6 +49,8 @@ test('the target FPS sets the cap and the multiplier', () => {
   assert.deepEqual(plan(rtx4090, 240), ['tequila', '60', '4x', 120])
   assert.deepEqual(plan(rtx3070, 90), ['balanced', '60', '2x', 60])
   assert.deepEqual(plan(radeon780m, 60), ['lite', '60', '2x', 60])
+  assert.deepEqual(plan(radeon780m, 120), ['lite', '60', '4x', 120])
+  assert.deepEqual(plan(rx6700, 90), ['balanced', '60', '3x', 90])
   assert.deepEqual(plan(radeon780m, 25), ['lite', '30', 'off', 30])
   // The Lite edition keeps its preset; an RTX 50 laptop still gets DLSS up to 6x.
   assert.deepEqual(plan(rtx5060, 60, true), ['lite', '60', '2x', 60])

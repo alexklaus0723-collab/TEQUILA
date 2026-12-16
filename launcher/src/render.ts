@@ -137,9 +137,14 @@ function frameGenerationOptions(): SegmentedOption[] {
   const xessNonIntel = gen === 'xess' && !isIntelGpu()
   const fsrOnly2x = gen === 'fsr' || (!isNvidiaGpu() && gen === 'default')
   if (!xessNonIntel && !fsrOnly2x) return segmentedTitleControls.frame_generation
-  const reason = fsrOnly2x
-    ? 'FSR Frame Generation supports 2× only.'
-    : 'Intel XeSS Frame Generation runs at 2× on NVIDIA/AMD GPUs (3×/4× require Intel Arc).'
+  // FSR: 2×, with 3× and 4× as an experiment that steps down to 2×.
+  if (fsrOnly2x) {
+    return segmentedTitleControls.frame_generation.map(opt =>
+      opt.value === '6x' ? { ...opt, disabled: true, title: 'FSR Frame Generation goes up to 4× (3× and 4× are experimental).' }
+        : opt.value === '3x' || opt.value === '4x' ? { ...opt, title: 'FSR Frame Generation goes up to 4× (3× and 4× are experimental).' } : opt,
+    )
+  }
+  const reason = 'Intel XeSS Frame Generation runs at 2× on NVIDIA/AMD GPUs (3×/4× require Intel Arc).'
   return segmentedTitleControls.frame_generation.map(opt =>
     opt.value === '3x' || opt.value === '4x' || opt.value === '6x' ? { ...opt, disabled: true, title: reason } : opt,
   )

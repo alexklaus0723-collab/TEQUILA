@@ -410,6 +410,7 @@ export default {
   "TEQUILA": "TEQUILA",
   "TEQUILA Lite": "TEQUILA Lite",
   "TEQUILA 60": "TEQUILA 60",
+  "FSR Frame Generation goes up to 4× (3× and 4× are experimental).": "FSR 畫格生成最高 4×（3× 與 4× 為實驗性）。",
   "Auto setup": "自動設定",
   "Enter the FPS you want: the launcher picks the settings for this PC.": "輸入想要的 FPS：啟動器會為這台電腦選擇設定。",
   "Target FPS": "目標 FPS",

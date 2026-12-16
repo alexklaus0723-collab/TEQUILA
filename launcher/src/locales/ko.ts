@@ -405,6 +405,7 @@ export default {
   "TEQUILA": "TEQUILA",
   "TEQUILA Lite": "TEQUILA Lite",
   "TEQUILA 60": "TEQUILA 60",
+  "FSR Frame Generation goes up to 4× (3× and 4× are experimental).": "FSR 프레임 생성은 최대 4×입니다(3×와 4×는 실험적).",
   "Auto setup": "자동 설정",
   "Enter the FPS you want: the launcher picks the settings for this PC.": "원하는 FPS를 입력하면 런처가 이 PC에 맞는 설정을 고릅니다.",
   "Target FPS": "목표 FPS",

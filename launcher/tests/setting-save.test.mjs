@@ -70,7 +70,7 @@ function detecting(tab, saved) {
 }
 
 test('Play and Settings wait for GPU detection before accepting Auto or reset, then save once', async () => {
-  for (const [tab, gpu, amount] of [['Play', amd, '3x'], ['Settings', intel, '4x']]) {
+  for (const [tab, gpu, amount] of [['Play', amd, '6x'], ['Settings', intel, '6x']]) {
     const app = detecting(tab, { frame_generator: 'xess', frame_generation: amount })
     assert.match(app.html, tab === 'Play' ? /<select [^>]*data-setting="frame_generator" disabled>/ : /generator-disabled/)
     if (tab === 'Settings') assert.match(app.html, /data-revert-key="frame_generator"[^>]* disabled>/)
@@ -138,19 +138,22 @@ test('a debounced edit invalidates an older read and keeps its timer when detect
   assert.deepEqual(app.batch, { gamma: '15' })
 })
 
-test('switching from XeSS 4x to Auto on Intel saves the FSR limit with the generator change', () => {
+test('switching from XeSS 4x to Auto on Intel keeps 4x, which FSR offers as an experiment', () => {
   const app = launcher(intel, { frame_generator: 'xess', frame_generation: '4x' })
   assert.ok(!app.frameGenerationOptions().find(opt => opt.value === '4x').disabled, '4x is offered with XeSS on Arc')
   app.saveTitleSetting('frame_generator', 'default')
-  const four = app.frameGenerationOptions().find(opt => opt.value === '4x')
-  assert.equal(four.disabled, true, 'the launcher itself says Auto is FSR, 2x only')
-  assert.equal(app.settingValue('frame_generation'), '2x', 'a multiplier the launcher disables must not stay saved and selected')
-  assert.deepEqual(app.batch, { frame_generator: 'default', frame_generation: '2x' })
+  const options = app.frameGenerationOptions()
+  assert.equal(options.find(opt => opt.value === '4x').disabled, undefined, 'FSR goes to 4x (experimental)')
+  assert.match(options.find(opt => opt.value === '4x').title, /experimental/)
+  assert.equal(options.find(opt => opt.value === '6x').disabled, true, '6x is DLSS alone')
+  assert.equal(app.settingValue('frame_generation'), '4x')
+  assert.deepEqual(app.batch, { frame_generator: 'default' })
 })
 
 test('Auto on AMD, explicit FSR and XeSS off Intel clamp high multipliers', () => {
   for (const [gpu, generator] of [[amd, 'default'], [intel, 'fsr'], [nvidia, 'xess']]) {
-    const app = launcher(gpu, { frame_generator: 'dlss', frame_generation: '3x' })
+    // 6x is DLSS's alone; FSR keeps 3x and 4x (experimental), XeSS off Intel 2x.
+    const app = launcher(gpu, { frame_generator: 'dlss', frame_generation: '6x' })
     app.saveTitleSetting('frame_generator', generator)
     assert.deepEqual(app.batch, { frame_generator: generator, frame_generation: '2x' })
     assert.equal(app.settingValue('frame_generation'), '2x')
@@ -161,6 +164,7 @@ test('Auto preserves the multiplier on NVIDIA and unknown GPUs, and valid choice
   for (const [gpu, generator, amount] of [
     [nvidia, 'default', '4x'], [undefined, 'default', '4x'], [{ gpu: 'Unknown' }, 'default', '4x'],
     [intel, 'xess', '4x'], [amd, 'default', '2x'], [amd, 'default', 'off'],
+    [amd, 'default', '4x'], [intel, 'fsr', '3x'],
   ]) {
     const app = launcher(gpu, { frame_generator: 'dlss', frame_generation: amount })
     app.saveTitleSetting('frame_generator', generator)
