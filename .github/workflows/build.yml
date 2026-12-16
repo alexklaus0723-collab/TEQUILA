@@ -194,7 +194,7 @@ jobs:
             $assets += 'tequila-lite-win64.zip'
           }
           $short = $env:GITHUB_SHA.Substring(0, 7)
-          $version = '0.1.6'
+          $version = '0.2.0'
           # The page shows how to install; the build line goes last.
           $notes = (Get-Content -Raw -Encoding utf8 .github\release-notes.md).Replace('{VERSION}', $version)
           $notes += "`n---`nСборка ``$env:VODKA_BUILD_ID`` ($env:VODKA_LTO LTO, x86-64-v3)."

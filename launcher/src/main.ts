@@ -552,29 +552,35 @@ async function detectHardware(): Promise<void> {
   }
 }
 
-// TEQUILA Lite starts on its preset once; later changes are the player's.
-function startLite(): void {
-  if (!LITE) return
-  const key = 'tequila.litePresetApplied'
+// A new install starts on auto setup once, for the card it finds: TEQUILA
+// Lite always (its own preset), the normal edition only where the launcher
+// has no preset of the player's yet (none chosen here, none left by an
+// earlier VODKA launcher, which shares this storage) and no graphics of
+// theirs in settings.ini. Later changes are
+// the player's.
+function startAuto(): void {
+  const key = LITE ? 'tequila.litePresetApplied' : 'tequila.firstAutoApplied'
   try {
     if (localStorage.getItem(key)) return
     localStorage.setItem(key, '1')
+    if (!LITE && localStorage.getItem('vodka.graphicsPreset')) return
   } catch { /* session only: apply it this time */ }
-  // Lite's own preset, with the frame generation this card can do for the
-  // player's target (60 unless they typed one): DLSS on RTX laptops, up to
-  // 6x (experimental) on RTX 50, FSR 2x elsewhere.
+  // Nor over graphics the player's settings.ini already has.
+  if (!LITE && ['upscaler', 'upscaler_mode', 'frame_generation', 'frame_rate', 'texture_detail', 'draw_scale']
+    .some(setting => setting in state.values)) return
+  // The preset for this card, with the frame generation it can do for the
+  // player's target (60 unless they typed one): DLSS on RTX, up to 6x
+  // (experimental) on RTX 50, FSR elsewhere.
   applyAutoPlan(savedTarget())
 }
 
 document.title = EDITION_NAME
-// After startup and GPU detection, so the preset picks FSR or DLSS.
-if (LITE) {
-  const liteWatch = window.setInterval(() => {
-    if (!state.ready || state.hardwarePending) return
-    window.clearInterval(liteWatch)
-    startLite()
-  }, 250)
-}
+// After startup and GPU detection, so the plan sees the card.
+const autoWatch = window.setInterval(() => {
+  if (!state.ready || state.hardwarePending) return
+  window.clearInterval(autoWatch)
+  startAuto()
+}, 250)
 
 void main().catch(error => {
   if (!el('notice')) mountShell()
