@@ -1,0 +1,101 @@
+name: Windows release build
+
+# Builds vodka.exe with its shader-replace folder and keeps both as an
+# artifact on the run's page. A push that changes the runtime builds too, so
+# a finished change has a file to download without starting anything by hand.
+on:
+  push:
+    branches:
+      - main
+      - 'claude/**'
+    paths:
+      - 'apps/**'
+      - 'crates/**'
+      - 'shaders/**'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - 'rust-toolchain.toml'
+      - '.github/workflows/build.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-release-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: windows-2025
+    timeout-minutes: 180
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build vodka.exe
+        env:
+          RUSTFLAGS: -C target-cpu=x86-64-v3
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $false
+          $env:VODKA_BUILD_ID = $env:GITHUB_SHA.Substring(0, 12) + '-' + (Get-Date).ToUniversalTime().ToString('yyyyMMddHHmmss')
+          "VODKA_BUILD_ID=$env:VODKA_BUILD_ID" >> $env:GITHUB_ENV
+          $memory = [math]::Round((Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory / 1GB, 1)
+          "Runner: $env:NUMBER_OF_PROCESSORS threads, $memory GB of memory"
+          $lto = 'fat'
+          cargo build --release --locked -p larp --target x86_64-pc-windows-msvc 2>&1 | Tee-Object -FilePath build.log
+          if ($LASTEXITCODE -ne 0) {
+            # A source error fails again the same way. Anything else may be the
+            # fat LTO link running out of the runner's memory: thin LTO needs
+            # far less.
+            if (Select-String -Path build.log -Pattern '^error\[E\d+\]' -Quiet) { exit 1 }
+            '::warning::The fat LTO build failed. Building again with thin LTO.'
+            $lto = 'thin'
+            $env:CARGO_PROFILE_RELEASE_LTO = 'thin'
+            cargo build --release --locked -p larp --target x86_64-pc-windows-msvc
+            if ($LASTEXITCODE -ne 0) { exit 1 }
+          }
+          "VODKA_LTO=$lto" >> $env:GITHUB_ENV
+      - name: Put the files together
+        run: |
+          $out = New-Item -ItemType Directory -Path dist\vodka
+          Copy-Item target\x86_64-pc-windows-msvc\release\vodka.exe $out
+          Copy-Item target\shader-replace $out -Recurse
+          New-Item -ItemType Directory -Path $out\scripts, $out\licenses | Out-Null
+          Copy-Item scripts\get-runtimes.ps1 $out\scripts
+          Copy-Item LICENSE, README.md, CHANGELOG.md $out
+          Copy-Item crates\larp-gpu\d3d12ma\LICENSE.txt $out\licenses\D3D12MA-LICENSE.txt
+          Copy-Item crates\larp-gpu\d3d12ma\NOTICES.txt $out\licenses\D3D12MA-NOTICES.txt
+          Copy-Item crates\larp-ultrawide\CREDITS.txt $out\licenses\VI-Ultrawide-CREDITS.txt
+
+          # Every shader source must have its output, the Blackwell variant too.
+          $sources = @(Get-ChildItem shaders\replace -File -Filter *.hlsl)
+          if (-not $sources) { throw 'No replacement shader sources found.' }
+          $missing = @($sources | Where-Object { -not (Test-Path "$out\shader-replace\$($_.BaseName).dxil") })
+          if ($missing) { throw "Missing shader output: $($missing.Name -join ', ')" }
+          if (-not (Test-Path "$out\shader-replace\nvidia-od\191ecaed66eea3b1.compute.dxil")) { throw 'Missing the Blackwell shader.' }
+
+          $text = [Text.Encoding]::Latin1.GetString([IO.File]::ReadAllBytes("$out\vodka.exe"))
+          if (-not $text.Contains("VODKA-BUILD-ID:$env:VODKA_BUILD_ID;")) { throw 'vodka.exe has another build ID.' }
+
+          $exe = Get-Item "$out\vodka.exe"
+          $hash = (Get-FileHash $exe -Algorithm SHA256).Hash.ToLower()
+          @(
+            "Build ``$env:VODKA_BUILD_ID``, $env:VODKA_LTO LTO, x86-64-v3"
+            ''
+            "- ``vodka.exe``: $([math]::Round($exe.Length / 1MB, 1)) MB, SHA-256 ``$hash``"
+            "- ``shader-replace``: $(@(Get-ChildItem "$out\shader-replace" -File -Recurse).Count) files"
+          ) | Tee-Object -FilePath $env:GITHUB_STEP_SUMMARY
+      - name: Start vodka.exe once
+        run: |
+          dist\vodka\vodka.exe --help
+          if ($LASTEXITCODE -ne 0) { throw "vodka.exe --help ended with $LASTEXITCODE" }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vodka-win64
+          path: dist/vodka
+          if-no-files-found: error
+          retention-days: 30
