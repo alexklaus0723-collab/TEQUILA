@@ -1,6 +1,6 @@
 <img src="docs/tequila/icon.png" width="96" alt="TEQUILA">
 
-# TEQUILA 0.1.2 — как запускать и что настроить
+# TEQUILA 0.1.3 — как запускать и что настроить
 
 TEQUILA настроена под ПК: Ryzen 7 5700X, RTX 5060 8 ГБ, 32 ГБ RAM.
 Ядро называется `tequila.exe`, лаунчер — `tequila-launcher.exe`.
@@ -13,7 +13,7 @@ TEQUILA настроена под ПК: Ryzen 7 5700X, RTX 5060 8 ГБ, 32 ГБ 
 | `tequila.exe` | Ядро (сам слой совместимости). Отдельно запускать не нужно. |
 | `shader-replace\` | Заменённые шейдеры. Должна лежать рядом с `tequila.exe`. |
 | `scripts\get-runtimes.ps1` | Скачивает DLSS и прочие DLL (то же, что вкладка «Система → Компоненты»). |
-| `TEQUILA.md` | Этот файл. |
+| `TEQUILA.txt` | Инструкция (эта же, текстом, для Блокнота). |
 | `LICENSE`, `licenses\` | Лицензии. |
 
 ## Как запустить
