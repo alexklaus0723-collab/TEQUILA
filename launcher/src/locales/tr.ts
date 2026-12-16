@@ -395,6 +395,7 @@ export default {
   "Available": "Kullanılabilir",
   "Back": "Geri",
   "Balanced": "Dengeli",
+  "TEQUILA 2K": "TEQUILA 2K",
   "Base": "Arka plan",
   "Bind Escape key": "Escape tuşunu ata",
   "Bindings": "Tuş atamaları",

@@ -15,6 +15,7 @@ on:
       - 'Cargo.toml'
       - 'Cargo.lock'
       - 'rust-toolchain.toml'
+      - 'launcher/**'
       - '.github/workflows/build.yml'
   workflow_dispatch:
 
@@ -89,6 +90,41 @@ jobs:
             "- ``vodka.exe``: $([math]::Round($exe.Length / 1MB, 1)) MB, SHA-256 ``$hash``"
             "- ``shader-replace``: $(@(Get-ChildItem "$out\shader-replace" -File -Recurse).Count) files"
           ) | Tee-Object -FilePath $env:GITHUB_STEP_SUMMARY
+      # The launcher carries the graphics presets (TEQUILA 2K among them).
+      # Built with vodka.exe's build ID so the two count as one release. A
+      # launcher failure leaves vodka.exe and shader-replace to download.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Build vodka-launcher.exe
+        id: launcher
+        continue-on-error: true
+        env:
+          COREPACK_ENABLE_AUTO_PIN: '0'
+        run: |
+          npm install --global pnpm@11.21.0
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          Push-Location launcher
+          pnpm install --frozen-lockfile
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          pnpm run build
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          Push-Location src-tauri
+          $env:CARGO_TARGET_DIR = "$env:GITHUB_WORKSPACE\target\launcher"
+          cargo build --release --locked
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          Pop-Location; Pop-Location
+          Copy-Item target\launcher\release\larp-launcher.exe dist\vodka\vodka-launcher.exe
+          $text = [Text.Encoding]::Latin1.GetString([IO.File]::ReadAllBytes('dist\vodka\vodka-launcher.exe'))
+          if (-not $text.Contains("VODKA-BUILD-ID:$env:VODKA_BUILD_ID;")) { throw 'vodka-launcher.exe has another build ID.' }
+          $size = [math]::Round((Get-Item dist\vodka\vodka-launcher.exe).Length / 1MB, 1)
+          "- ``vodka-launcher.exe``: $size MB" >> $env:GITHUB_STEP_SUMMARY
+      - name: Note a missing launcher
+        if: steps.launcher.outcome != 'success'
+        run: |
+          Remove-Item dist\vodka\vodka-launcher.exe -ErrorAction SilentlyContinue
+          '::warning::vodka-launcher.exe did not build; the artifact has vodka.exe and shader-replace only.'
+          '- `vodka-launcher.exe`: not built, see the log' >> $env:GITHUB_STEP_SUMMARY
       - name: Start vodka.exe once
         run: |
           dist\vodka\vodka.exe --help

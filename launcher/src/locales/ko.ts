@@ -402,6 +402,7 @@ export default {
   "Available": "사용 가능",
   "Back": "뒤로",
   "Balanced": "균형",
+  "TEQUILA 2K": "TEQUILA 2K",
   "Base": "기본 배경",
   "Bind Escape key": "Escape 키 할당",
   "Bindings": "키 설정",

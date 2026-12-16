@@ -45,7 +45,7 @@ test('presets use one batch, preserve resolution and cap, and describe actual GP
     const s = fixture(nvidia)
     for (const [id, mode, draw, density] of [
       ['performance', 'performance', '80%', '65%'], ['balanced', 'quality', '100%', '100%'],
-      ['quality', 'native', '125%', '100%'],
+      ['quality', 'native', '125%', '100%'], ['tequila', 'quality', '125%', '100%'],
     ]) {
       s.applyGraphicsPreset(id)
       const [config, batch] = s.writes.splice(0)
@@ -61,7 +61,7 @@ test('presets use one batch, preserve resolution and cap, and describe actual GP
       assert.equal(batch.reflex, nvidia ? 'on' : undefined)
       assert.equal(s.config.launch.useMfgUnlocker, nvidia ? true : undefined)
       assert.equal(s.config.launch.console, id === 'quality' ? 'series-x' : 'series-s')
-      assert.equal(s.config.launch.resolution, '1920x1080')
+      assert.equal(s.config.launch.resolution, id === 'tequila' ? '2560x1440' : '1920x1080')
       assert.equal(s.values.frame_rate, '40')
       const selected = s.graphicsPresets().find(s.matchesPreset)
       assert.equal(selected.id, id)

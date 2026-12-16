@@ -374,6 +374,7 @@ export default {
   "Available": "利用可能",
   "Back": "戻る",
   "Balanced": "バランス",
+  "TEQUILA 2K": "TEQUILA 2K",
   "Base": "ベース",
   "Bind Escape key": "Esc キーを割り当て",
   "Bindings": "キー割り当て",

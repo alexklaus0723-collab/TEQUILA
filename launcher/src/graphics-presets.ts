@@ -11,10 +11,21 @@ type GraphicsPreset = {
   settings: Values
 }
 
-const profiles = [
+type Profile = {
+  id: string, label: string, console: string, mode: string, texture: string, draw: string, density: string, blur: string,
+  // Only TEQUILA sets the output size; the others keep the player's.
+  resolution?: string
+}
+
+const profiles: Profile[] = [
   { id: 'performance', label: 'Performance', console: 'series-s', mode: 'performance', texture: '1 level down', draw: '80%', density: '65%', blur: 'off' },
   { id: 'balanced', label: 'Balanced', console: 'series-s', mode: 'quality', texture: 'full', draw: '100%', density: '100%', blur: 'default' },
   { id: 'quality', label: 'Quality', console: 'series-x', mode: 'native', texture: 'full', draw: '125%', density: '100%', blur: 'default' },
+  // For an 8 GB RTX 50 card at 2560x1440: Series S keeps the title's memory
+  // inside the card (Series X is flagged Heavy VRAM), DLSS Quality renders
+  // 1707x960, frame generation doubles the frames shown. Textures stay full;
+  // the card budget lowers them only when memory nearly runs out.
+  { id: 'tequila', label: 'TEQUILA 2K', console: 'series-s', mode: 'quality', texture: 'full', draw: '125%', density: '100%', blur: 'default', resolution: '2560x1440' },
 ]
 
 function presetOverrides(): [string, string][] {
@@ -40,12 +51,14 @@ function graphicsPresets() {
   return profiles.map(profile => {
     const { launch, settings } = upscalingPreset(nvidia, profile.mode)
     launch.console = profile.console
+    if (profile.resolution) launch.resolution = profile.resolution
     Object.assign(settings, {
       texture_detail: profile.texture, draw_scale: profile.draw, crowd_density: profile.density,
       traffic_density: profile.density, motion_blur: profile.blur, depth_of_field: profile.blur,
     })
     const mode = profile.mode === 'native' && !nvidia ? t('Native') : formatChoiceLabel(profile.mode)
     const description = [
+      ...(profile.resolution ? [profile.resolution.replace('x', '×')] : []),
       profile.console === 'series-s' ? 'Series S' : 'Series X',
       ...(presetOverrides().length
         ? [upscalingPresetLabel(nvidia, profile.mode)]

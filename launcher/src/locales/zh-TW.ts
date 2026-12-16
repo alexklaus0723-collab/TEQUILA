@@ -407,6 +407,7 @@ export default {
   "Available": "可用",
   "Back": "後退",
   "Balanced": "平衡",
+  "TEQUILA 2K": "TEQUILA 2K",
   "Base": "基礎背景",
   "Bind Escape key": "繫結 Esc 鍵",
   "Bindings": "按鍵繫結",

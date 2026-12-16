@@ -400,6 +400,7 @@ export default {
   "Available": "Доступно",
   "Back": "Назад",
   "Balanced": "Баланс",
+  "TEQUILA 2K": "TEQUILA 2K",
   "Base": "Основа",
   "Bind Escape key": "Назначить клавишу Esc",
   "Bindings": "Назначения",
