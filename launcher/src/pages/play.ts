@@ -1,3 +1,4 @@
+import { renderAutoRow } from '../auto-tune'
 import { backendText } from '../backend-text'
 import { icons, segmentedTitleControls } from '../controls'
 import { updateFrameMetrics } from '../frameMetrics'
@@ -211,6 +212,7 @@ function renderQuickGraphicsInner(): string {
   const gen = settingValue('frame_generator')
   const generatorDisabled = getFieldDimState('frame_generator').disabled
   const preset = renderPresetRow()
+  const auto = renderAutoRow()
   const pins = state.config.linux?.pins
   const pinned = t('Pinned in Settings → Game & Launcher')
   const overrides = presetOverrides().length
@@ -229,6 +231,7 @@ function renderQuickGraphicsInner(): string {
     </div>`
   return `${renderFitHint()}<div class="quick-grid">
     ${row(t('Preset'), preset.hint, preset.control, overrides)}
+    ${row(t('Auto setup'), auto.hint, auto.control)}
     ${row(t('Console profile'), t('Series S uses less video memory. Series X shows more detail.'),
       renderSegmentedHtml('option', 'console', state.config.launch.console, [
         { value: 'series-s', label: 'Series S' }, { value: 'series-x', label: 'Series X' },

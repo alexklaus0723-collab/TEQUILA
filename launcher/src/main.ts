@@ -1,5 +1,5 @@
 import { EDITION_NAME, LITE } from './edition'
-import { applyGraphicsPreset } from './graphics-presets'
+import { applyAutoPlan, savedTarget } from './auto-tune'
 import { editRunner, resolvePendingImport, runRunnerAction } from './runner-actions'
 import type { DiagnosticLogLine, DiagnosticStatus } from './api/diagnostics'
 import { listenForProcessStatus } from './api/launcherShell'
@@ -558,7 +558,10 @@ function startLite(): void {
     if (localStorage.getItem(key)) return
     localStorage.setItem(key, '1')
   } catch { /* session only: apply it this time */ }
-  applyGraphicsPreset('lite')
+  // Lite's own preset, with the frame generation this card can do for the
+  // player's target (60 unless they typed one): DLSS on RTX laptops, up to
+  // 6x (experimental) on RTX 50, FSR 2x elsewhere.
+  applyAutoPlan(savedTarget())
 }
 
 document.title = EDITION_NAME

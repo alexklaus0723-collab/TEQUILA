@@ -1,6 +1,7 @@
 import { requiredSetupFailure, syncRunnerControls } from './runner-settings'
 import { actionbar, requestPlayAfterFocus, updateActionbar, updateTopbarLiveChip } from './actionbar'
 import { EDITION_NAME } from './edition'
+import { applyAutoPlan, savedTarget } from './auto-tune'
 import { applyGraphicsPreset } from './graphics-presets'
 import { handleFitAction } from './vram-fit'
 import { setPlayWhenDone } from './preparation'
@@ -540,6 +541,9 @@ async function runAction(name: string, triggerBtn?: HTMLButtonElement): Promise<
     case 'undo-fit':
     case 'dismiss-fit':
       handleFitAction(name)
+      break
+    case 'auto-tune':
+      applyAutoPlan(Number(el<HTMLInputElement>('auto-fps')?.value) || savedTarget())
       break
     case 'graphics-preset':
       applyGraphicsPreset(triggerBtn?.dataset.profile ?? '')
