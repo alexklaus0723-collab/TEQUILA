@@ -35,9 +35,9 @@ function releaseSummary(info: UpdateInfo): string {
 // upstream VODKA. New TEQUILA builds are on this repository's Releases page.
 function updateMenu(): string {
   return `<button type="button" class="rail-update-btn" id="rail-update-btn" popovertarget="update-menu"
-      aria-label="TEQUILA 0.2.0"></button>
+      aria-label="TEQUILA 0.2.1"></button>
     <div class="action-menu" popover id="update-menu" role="group" aria-label="TEQUILA">
-      <p>TEQUILA 0.2.0</p>
+      <p>TEQUILA 0.2.1</p>
     </div>`
 }
 
@@ -46,7 +46,7 @@ function drawUpdateUi(): void {
   if (close) close.disabled = updateLocksClose()
   const info = state.updateInfo
   const available = state.boot.platform?.updateMode !== 'manual' && info?.updateAvailable ? info : null
-  const version = '0.2.0' // TEQUILA's version (updateMenu)
+  const version = '0.2.1' // TEQUILA's version (updateMenu)
   const rail = el<HTMLButtonElement>('rail-update-btn')
   if (rail) {
     rail.disabled = state.updateInstalling

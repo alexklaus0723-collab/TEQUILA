@@ -519,7 +519,66 @@ pub(crate) fn run_checks(config: &Config, root: &Path, console: &str, texture: &
     checks.push(check_controllers(&procs));
     checks.extend(check_overlays(&procs));
     checks.push(check_memory(&facts, &config.paths.cache_dir));
+    if let Ok(exe) = setup_runner(&config.paths.larp_exe) {
+        checks.extend(check_defender(&procs, &config.paths.cache_dir, exe));
+    }
     checks
+}
+
+// ---------------------------------------------------------------------------
+// TEQUILA: Microsoft Defender and the shader cache.
+//
+// The cache holds tens of thousands of small files (translated shaders and
+// compiled pipelines, one file each), read at every start and written while
+// new ones are made. Defender's real-time scan opens each of them first.
+// Excluding the cache folder and the game's own process from that scan
+// changes nothing the game draws. Windows lets only an administrator read
+// the exclusions, so the launcher remembers the ones it added itself.
+// ---------------------------------------------------------------------------
+
+const DEFENDER_MARK: &str = "tequila-defender.txt";
+
+/// What the mark file holds once the exclusions for `cache` and `exe` are added.
+pub(crate) fn defender_mark(cache: &Path, exe: &Path) -> String {
+    format!("{}\n{}\n", cache.display(), exe.display())
+}
+
+/// Defender's real-time protection runs (`MsMpEng.exe`) and the cache has a folder.
+pub(crate) fn check_defender(procs: &[String], cache: &Path, exe: &Path) -> Option<Check> {
+    if cache.as_os_str().is_empty() || !procs.iter().any(|p| p == "msmpeng.exe") {
+        return None;
+    }
+    let marked = std::fs::read_to_string(cache.join(DEFENDER_MARK)).ok();
+    Some(defender_check(marked.as_deref() == Some(defender_mark(cache, exe).as_str())))
+}
+
+pub(crate) fn defender_check(excluded: bool) -> Check {
+    let title = "Antivirus and the shader cache";
+    if excluded {
+        Check::new(
+            "defender",
+            title,
+            Status::Ok,
+            "Microsoft Defender skips the shader cache and the game's process.",
+        )
+    } else {
+        Check::new(
+            "defender",
+            title,
+            Status::Info,
+            "Microsoft Defender scans every shader file the game reads and writes. Excluding the shader cache and the game's process can make loading faster; the picture stays the same.",
+        )
+        .fix("Exclude the shader cache", true, false)
+    }
+}
+
+fn defender_fix_script(cache: &Path, exe: &Path) -> String {
+    use super::profile::ps_single_quote as quote;
+    format!(
+        "Add-MpPreference -ExclusionPath {} -ExclusionProcess {} -ErrorAction Stop",
+        quote(&cache.to_string_lossy()),
+        quote(&exe.to_string_lossy())
+    )
 }
 
 pub(crate) enum SetupFix<'a> {
@@ -528,6 +587,7 @@ pub(crate) enum SetupFix<'a> {
     NvProfile(&'a Path),
     GpuPref(&'a Path),
     Shaders,
+    Defender(&'a Path),
 }
 
 // An explicit fix can arrive independently of the last automatic check.
@@ -538,6 +598,7 @@ pub(crate) fn setup_fix<'a>(id: &str, exe: &'a Path) -> Result<SetupFix<'a>> {
         "nvprofile" => Ok(SetupFix::NvProfile(setup_runner(exe)?)),
         "gpupref" => Ok(SetupFix::GpuPref(setup_runner(exe)?)),
         "shaders" => Ok(SetupFix::Shaders),
+        "defender" => Ok(SetupFix::Defender(setup_runner(exe)?)),
         other => bail!("Nothing to apply for {other}"),
     }
 }
@@ -584,6 +645,18 @@ pub(crate) fn apply(id: &str, config: &Config, root: &Path) -> Result<String> {
             Ok("vodka.exe now runs on the High performance GPU.".into())
         }
         SetupFix::Shaders => crate::pcsetup::shaders::clean_shaders(config, root),
+        SetupFix::Defender(exe) => {
+            let cache = &config.paths.cache_dir;
+            if cache.as_os_str().is_empty() {
+                bail!("Choose a shader cache folder first.");
+            }
+            crate::config::validate_path("cacheDir", cache)?;
+            std::fs::create_dir_all(cache).context("Creating the shader cache folder")?;
+            elevated_powershell(&defender_fix_script(cache, exe))?;
+            // Only a note for the next check: the exclusions are made already.
+            let _ = std::fs::write(cache.join(DEFENDER_MARK), defender_mark(cache, exe));
+            Ok("Microsoft Defender now skips the shader cache and the game's process.".into())
+        }
     }
 }
 
@@ -604,6 +677,30 @@ mod tests {
         // Crafted relative path containing quotes/PowerShell syntax must never execute anything.
         assert_eq!(free_gb(Path::new("C'); Start-Process calc; #")), None);
         assert_eq!(free_gb(Path::new("")), None);
+    }
+
+    #[test]
+    fn defender_is_checked_only_while_it_runs_and_its_script_quotes_paths() {
+        let dir = tempfile::tempdir().unwrap();
+        let cache = dir.path().join("cache");
+        std::fs::create_dir_all(&cache).unwrap();
+        let exe = dir.path().join("tequila.exe");
+        assert!(check_defender(&["explorer.exe".into()], &cache, &exe).is_none());
+        assert!(check_defender(&["msmpeng.exe".into()], Path::new(""), &exe).is_none());
+        let unmarked = check_defender(&["msmpeng.exe".into()], &cache, &exe).unwrap();
+        assert_eq!(unmarked.status, Status::Info);
+        assert!(unmarked.fix.is_some() && unmarked.admin && !unmarked.reboot);
+        std::fs::write(cache.join(DEFENDER_MARK), defender_mark(&cache, &exe)).unwrap();
+        let marked = check_defender(&["msmpeng.exe".into()], &cache, &exe).unwrap();
+        assert_eq!(marked.status, Status::Ok);
+        assert!(marked.fix.is_none());
+        // A mark for another executable is not this one's.
+        let other = dir.path().join("other.exe");
+        assert_eq!(check_defender(&["msmpeng.exe".into()], &cache, &other).unwrap().status, Status::Info);
+
+        let script = defender_fix_script(Path::new("C:\\it's cache"), Path::new("C:\\x\\tequila.exe"));
+        assert!(script.contains("-ExclusionPath 'C:\\it''s cache'"), "{script}");
+        assert!(script.contains("-ExclusionProcess 'C:\\x\\tequila.exe'"), "{script}");
     }
 
     #[test]
