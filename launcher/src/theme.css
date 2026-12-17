@@ -1,5 +1,5 @@
 /* ============================================================================
- * LARP Launcher — Monochrome Design Token System
+ * TEQUILA launcher — design tokens (default: Agave, night teal & tequila gold)
  * ----------------------------------------------------------------------------
  * Edit any block below (or use the in-app Palette Studio) to re-skin the
  * entire desktop launcher. Every surface, border, ink, control, and status
@@ -25,20 +25,20 @@
 :root,
 :root[data-theme="ember"] {
   color-scheme: dark;
-  --bg: #0c0b0a;
-  --bg-elevated: #141210;
-  --surface: #1c1917;
-  --surface-hover: #26221f;
-  --border: #2a2522;
-  --border-strong: #433b35;
-  --fg: #f5f2ee;
-  --fg-muted: #a89f96;
-  --fg-subtle: #736a62;
-  --accent: #f97316;
-  --accent-fg: #140900;
-  --ok: #4ade80;
-  --warn: #fbbf24;
-  --danger: #f87171;
+  --bg: #07110f;
+  --bg-elevated: #0c1a17;
+  --surface: #12261f;
+  --surface-hover: #1a3129;
+  --border: #1d332c;
+  --border-strong: #2f5246;
+  --fg: #f4efe2;
+  --fg-muted: #a8b5a8;
+  --fg-subtle: #6f8277;
+  --accent: #f2b632;
+  --accent-fg: #1a1000;
+  --ok: #9be15d;
+  --warn: #f2b632;
+  --danger: #ff6b5b;
 }
 
 :root[data-theme="obsidian"] {
