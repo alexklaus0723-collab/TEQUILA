@@ -1,0 +1,209 @@
+/* ============================================================================
+ * TEQUILA's own look, layered over shell.css.
+ *
+ * Unbounded for titles and the wordmark, Manrope for everything else (both
+ * OFL, Latin and Cyrillic, see fonts/*-OFL.txt). Pill-shaped choices, a gold
+ * gradient on the main action and a soft blue glow behind the page. Colours
+ * still come from the theme tokens, so every Palette Studio preset works.
+ * ============================================================================ */
+
+@font-face {
+  font-family: Unbounded;
+  src: url(./fonts/unbounded-cyrillic-wght-normal.woff2) format("woff2");
+  font-weight: 200 900;
+  font-display: block;
+  unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
+}
+
+@font-face {
+  font-family: Unbounded;
+  src: url(./fonts/unbounded-latin-wght-normal.woff2) format("woff2");
+  font-weight: 200 900;
+  font-display: block;
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: Manrope;
+  src: url(./fonts/manrope-cyrillic-wght-normal.woff2) format("woff2");
+  font-weight: 200 800;
+  font-display: block;
+  unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
+}
+
+@font-face {
+  font-family: Manrope;
+  src: url(./fonts/manrope-latin-wght-normal.woff2) format("woff2");
+  font-weight: 200 800;
+  font-display: block;
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+:root {
+  --font-sans: Manrope, "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  --font-display: Unbounded, Manrope, "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+  --r: 12px;
+  --r-in: 999px;
+  --radius-md: 18px;
+  --gold-2: color-mix(in srgb, var(--accent) 70%, #fff3c4);
+  --gold-glow: color-mix(in srgb, var(--accent) 35%, transparent);
+}
+
+:root[lang="zh-CN"], :root[lang="zh-TW"], :root[lang="ja"], :root[lang="ko"] {
+  --font-display: var(--font-sans);
+}
+
+/* Page: a soft blue light from the top corner, a gold one from the bottom. */
+.workspace {
+  background:
+    radial-gradient(900px 420px at 100% 0%, color-mix(in srgb, #3b6cff 14%, transparent), transparent 70%),
+    radial-gradient(700px 360px at 0% 100%, color-mix(in srgb, var(--accent) 7%, transparent), transparent 70%),
+    var(--page);
+  border-start-start-radius: var(--radius-md);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+/* Wordmark: gold gradient, upright, wide. */
+.wordmark-name {
+  font-family: Unbounded, var(--font-display);
+  font-style: normal;
+  font-weight: 800;
+  font-stretch: normal;
+  font-size: 25px;
+  line-height: 1;
+  letter-spacing: 0.02em;
+  background: linear-gradient(100deg, var(--gold-2), var(--accent) 55%, color-mix(in srgb, var(--accent) 80%, #ff7a3c));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.wordmark-by {
+  border-radius: 999px;
+  padding-inline: 9px;
+}
+
+/* Rail: a gold bar beside the open page. */
+.nav-item {
+  position: relative;
+  border-radius: 12px;
+  font-weight: 650;
+}
+
+.nav-item[aria-selected="true"] {
+  background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 16%, var(--raise)), var(--raise));
+  color: var(--fg);
+}
+
+.nav-item[aria-selected="true"]::before {
+  content: "";
+  display: block;
+  position: absolute;
+  inset-inline-start: 0;
+  top: 9px;
+  bottom: 9px;
+  width: 3px;
+  border-radius: 3px;
+  background: var(--accent);
+  box-shadow: 0 0 10px var(--gold-glow);
+}
+
+.nav-item[aria-selected="true"] > svg {
+  color: var(--accent);
+}
+
+/* Titles in Unbounded. */
+.page-title {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 28px;
+  letter-spacing: -0.01em;
+}
+
+.section-title,
+.adv-section-title,
+.card-title {
+  font-family: var(--font-display);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+}
+
+/* Choices: pills. */
+.segmented {
+  border-radius: 999px;
+  padding: 4px;
+  gap: 3px;
+  background: color-mix(in srgb, var(--bg) 70%, transparent);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+.seg-btn {
+  border-radius: 999px;
+  padding: 4px 13px;
+}
+
+.seg-btn[aria-checked="true"] {
+  background: linear-gradient(180deg, var(--gold-2), var(--accent));
+  color: var(--accent-fg);
+  box-shadow: 0 2px 10px var(--gold-glow);
+}
+
+.select-native,
+.input {
+  border-radius: 12px;
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+.btn {
+  border-radius: 12px;
+}
+
+.btn.primary {
+  background: linear-gradient(180deg, var(--gold-2), var(--accent));
+}
+
+.btn.primary:hover:not(:disabled) {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--gold-2) 85%, #fff), var(--accent-hi));
+  box-shadow: 0 6px 24px var(--gold-glow);
+}
+
+/* Play: a gold pill with a glow. */
+.launch-group .btn-launch {
+  height: 50px;
+  min-width: 170px;
+  border-radius: 999px;
+  font-family: var(--font-display);
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  box-shadow: 0 8px 28px var(--gold-glow), inset 0 1px 0 color-mix(in srgb, #fff 45%, transparent);
+}
+
+.launch-group:has(#launch-more:not([hidden])) .btn-launch {
+  border-radius: 999px 0 0 999px;
+}
+
+#launch-more {
+  height: 50px;
+  border-radius: 0 999px 999px 0;
+}
+
+html[dir="rtl"] .launch-group:has(#launch-more:not([hidden])) .btn-launch { border-radius: 0 999px 999px 0; }
+html[dir="rtl"] #launch-more { border-radius: 999px 0 0 999px; }
+
+.btn.primary.btn-launch.is-running {
+  background: var(--raise);
+  box-shadow: inset 0 0 0 1.5px var(--danger);
+}
+
+/* Cards and the version box. */
+.card,
+.last-game,
+.rail-update-btn {
+  border-radius: 16px;
+}
+
+.rail-update-btn {
+  box-shadow: inset 0 0 0 1px var(--line);
+}

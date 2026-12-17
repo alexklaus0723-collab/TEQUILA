@@ -2,7 +2,7 @@ import { EDITION_NAME, LITE } from './edition'
 import { applyAutoPlan, savedTarget } from './auto-tune'
 import { editRunner, resolvePendingImport, runRunnerAction } from './runner-actions'
 import type { DiagnosticLogLine, DiagnosticStatus } from './api/diagnostics'
-import { listenForProcessStatus } from './api/launcherShell'
+import { createDesktopShortcut, listenForProcessStatus } from './api/launcherShell'
 import { fovSetting, hdrSliderFields, percentageKeys, titleSwitchOff } from './controls'
 import { setNotice } from './feedback'
 import { setLanguage, t } from './i18n'
@@ -99,6 +99,7 @@ import './mods.css'
 import './theme.css'
 import './style.css'
 import './shell.css'
+import './tequila.css'
 
 function wireEvents(): void {
   app.addEventListener('click', async event => {
@@ -611,12 +612,25 @@ function startAuto(): void {
   applyAutoPlan(savedTarget())
 }
 
+// TEQUILA: put the TEQUILA icon on the desktop once, on the first start.
+// It is the same shortcut as Settings → Desktop shortcut (it plays at once);
+// one the player removed is not made again.
+function firstShortcut(): void {
+  if (state.boot?.platform?.shortcut === false) return
+  try {
+    if (localStorage.getItem('tequila.shortcutMade')) return
+    localStorage.setItem('tequila.shortcutMade', '1')
+  } catch { return }
+  void createDesktopShortcut().catch(() => { /* an existing or customized one stays as it is */ })
+}
+
 document.title = EDITION_NAME
 // After startup and GPU detection, so the plan sees the card.
 const autoWatch = window.setInterval(() => {
   if (!state.ready || state.hardwarePending) return
   window.clearInterval(autoWatch)
   startAuto()
+  firstShortcut()
 }, 250)
 
 void main().catch(error => {
