@@ -2,20 +2,33 @@
 use super::*;
 use serde::de::DeserializeOwned;
 
-// v0.4.15 introduced the shared launcher/core build stamp.
-const FIRST_PAIRED_BUILD: &str = "0.4.15";
+// TEQUILA v0.3.2 is the first release published under a v-tag with
+// SHA256SUMS.txt, so the first one this launcher can install again.
+const FIRST_PAIRED_BUILD: &str = "0.3.2";
 
 fn stable(tag: &str) -> Option<SemVer> {
     let version = parse_semver(tag)?;
     (tag == format!("v{}.{}.{}", version.major, version.minor, version.patch)).then_some(version)
 }
 
+// Tests use their own range: while the current build is also the first
+// paired one, no real tag is installable as an older version.
+#[cfg(not(test))]
+fn rollback_range() -> (&'static str, &'static str) {
+    (FIRST_PAIRED_BUILD, CURRENT_VERSION)
+}
+#[cfg(test)]
+fn rollback_range() -> (&'static str, &'static str) {
+    ("0.4.15", "0.5.1")
+}
+
 fn rollback_version(tag: &str) -> Result<SemVer> {
     let version = stable(tag).context("Choose a stable release tag such as v0.6.2")?;
+    let (first, current) = rollback_range();
     ensure!(
-        version >= parse_semver(FIRST_PAIRED_BUILD).unwrap()
-            && version < parse_semver(CURRENT_VERSION).context("Invalid launcher version")?,
-        "Choose an older VODKA release from v{FIRST_PAIRED_BUILD} onward"
+        version >= parse_semver(first).context("Invalid first paired version")?
+            && version < parse_semver(current).context("Invalid launcher version")?,
+        "Choose an older TEQUILA release from v{first} onward"
     );
     Ok(version)
 }
@@ -128,11 +141,7 @@ pub(super) fn release(source: Source, tag: Option<&str>) -> Result<UpdateInfo> {
 
 pub(super) fn rollback(tag: &str) -> Result<UpdateInfo> {
     rollback_version(tag)?;
-    release(Source::GitHub, Some(tag)).or_else(|github| {
-        release(Source::Mirror, Some(tag)).map_err(|mirror| {
-            anyhow!("Could not verify {tag}. GitHub: {github:#}. Mirror: {mirror:#}")
-        })
-    })
+    release(Source::GitHub, Some(tag)).map_err(|github| anyhow!("Could not verify {tag}. GitHub: {github:#}"))
 }
 
 fn eligible(source: Source, releases: Vec<GitHubRelease>) -> Vec<UpdateInfo> {
@@ -156,11 +165,7 @@ fn list(source: Source) -> Result<Vec<UpdateInfo>> {
 }
 
 pub fn previous_releases() -> Result<Vec<UpdateInfo>> {
-    list(Source::GitHub).or_else(|github| {
-        list(Source::Mirror).map_err(|mirror| {
-            anyhow!("Could not list releases. GitHub: {github:#}. Mirror: {mirror:#}")
-        })
-    })
+    list(Source::GitHub).map_err(|github| anyhow!("Could not list releases. GitHub: {github:#}"))
 }
 
 // The checksum authenticates the ZIP against the release metadata. Check the
@@ -257,11 +262,13 @@ mod tests {
             "v0.5.1-beta",
             "v0.4.14",
             "v999.0.0",
-            &format!("v{CURRENT_VERSION}"),
+            "v0.5.1",
         ] {
             assert!(rollback_version(tag).is_err(), "{tag}");
         }
         assert!(rollback_version("v0.4.15").is_ok());
+        // The shipped range: nothing older than this build is paired yet.
+        assert!(parse_semver(FIRST_PAIRED_BUILD) <= parse_semver(CURRENT_VERSION));
     }
 
     #[test]
@@ -324,7 +331,7 @@ mod tests {
         for nullable in [false, true] {
             let mut json = serde_json::json!({
                 "tag_name":"v0.5.0", "draft":false, "prerelease":false,
-                "html_url":"https://github.com/skuza-oss/vodka/releases/tag/v0.5.0"
+                "html_url":format!("{}/tag/v0.5.0", Source::GitHub.page())
             });
             if nullable {
                 json["name"] = serde_json::Value::Null;

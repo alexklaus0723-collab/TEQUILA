@@ -21,7 +21,7 @@ mod history;
 mod install;
 pub use history::previous_releases;
 
-pub const REPO: &str = "skuza-oss/vodka";
+pub const REPO: &str = "alexklaus0723-collab/TEQUILA";
 
 /// Read the release stamp without executing the configured runtime.
 pub(crate) fn installed_build_id(path: &Path) -> Option<String> {
@@ -39,12 +39,12 @@ pub(crate) fn installed_build_id(path: &Path) -> Option<String> {
     Some(std::str::from_utf8(stamp).ok()?.trim_end_matches(';').to_owned())
 }
 
-/// Where releases are published. GitHub is asked first; the mirror on
-/// git.gtahub.st (Forgejo, same release JSON shape) is used when GitHub
-/// cannot be reached or its download fails.
+/// Where releases are published. TEQUILA publishes on GitHub only; the
+/// Forgejo mirror kind stays for the shared JSON handling and its tests.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Source {
     GitHub,
+    #[allow(dead_code)]
     Mirror,
 }
 
@@ -58,7 +58,7 @@ impl Source {
 
     fn api(self) -> &'static str {
         match self {
-            Source::GitHub => "https://api.github.com/repos/skuza-oss/vodka/releases",
+            Source::GitHub => "https://api.github.com/repos/alexklaus0723-collab/TEQUILA/releases",
             Source::Mirror => "https://git.gtahub.st/api/v1/repos/skuza/vodka/releases",
         }
     }
@@ -70,7 +70,12 @@ impl Source {
         }
     }
 }
-pub const ASSET_NAME: &str = "vodka-win64.zip";
+/// The Lite launcher updates from its own package, so a laptop install
+/// keeps the Lite launcher.
+#[cfg(not(tequila_lite))]
+pub const ASSET_NAME: &str = "tequila-win64.zip";
+#[cfg(tequila_lite)]
+pub const ASSET_NAME: &str = "tequila-lite-win64.zip";
 pub const CHECKSUMS_NAME: &str = "SHA256SUMS.txt";
 pub const CURRENT_VERSION: &str = env!("CARGO_PKG_VERSION");
 
@@ -272,7 +277,7 @@ fn http_client(timeout: Duration) -> Result<Client> {
     Client::builder()
         .connect_timeout(Duration::from_secs(15))
         .timeout(timeout)
-        .user_agent(format!("VODKA-Launcher/{CURRENT_VERSION}"))
+        .user_agent(format!("TEQUILA-Launcher/{CURRENT_VERSION}"))
         .build()
         .context("Creating HTTP client for updater")
 }
@@ -302,14 +307,9 @@ fn append_suffix(path: &Path, suffix: &str) -> PathBuf {
     PathBuf::from(os)
 }
 
-/// The latest release, from GitHub or, when GitHub fails, from the mirror.
+/// The latest TEQUILA release on GitHub.
 pub fn check() -> Result<UpdateInfo> {
-    match check_source(Source::GitHub) {
-        Ok(info) => Ok(info),
-        Err(github) => check_source(Source::Mirror).map_err(|mirror| {
-            anyhow!("Could not check for updates. GitHub: {github:#}. git.gtahub.st: {mirror:#}")
-        }),
-    }
+    check_source(Source::GitHub).map_err(|github| anyhow!("Could not check for updates. GitHub: {github:#}"))
 }
 
 fn check_source(source: Source) -> Result<UpdateInfo> {
@@ -369,7 +369,7 @@ fn download_verified_zip(
     let asset_url = info
         .asset_url
         .as_deref()
-        .context("Release is missing vodka-win64.zip")?;
+        .with_context(|| format!("Release is missing {ASSET_NAME}"))?;
     ensure!(
         allowed_update_url(asset_url),
         "Refusing download from an unknown host"
@@ -410,7 +410,7 @@ fn download_verified_zip(
         info.asset_size,
     );
     let mut response = retry_interrupted_get(|| client.get(asset_url).send())
-        .context("Downloading vodka-win64.zip")?;
+        .with_context(|| format!("Downloading {ASSET_NAME}"))?;
     ensure!(
         response.status().is_success(),
         "Update download returned HTTP {}",
@@ -529,8 +529,8 @@ fn allowed_release_entry(raw: &str) -> Option<PathBuf> {
     let second = iter.next();
     match (first, second) {
         (
-            "vodka.exe" | "larp.exe" | "vodka-launcher.exe" | "LICENSE" | "README.md"
-            | "CHANGELOG.md",
+            "tequila.exe" | "larp.exe" | "tequila-launcher.exe" | "LICENSE" | "README.md"
+            | "CHANGELOG.md" | "TEQUILA.txt",
             None,
         ) => Some(clean),
         ("linux", Some(file))
@@ -733,11 +733,11 @@ impl UpdateTarget<'_> {
             } else {
                 ensure!(
                     self.selected.file_name().is_some_and(|name| {
-                        name.eq_ignore_ascii_case("vodka.exe")
-                            || name.eq_ignore_ascii_case("tequila.exe")
+                        name.eq_ignore_ascii_case("tequila.exe")
+                            || name.eq_ignore_ascii_case("vodka.exe")
                             || name.eq_ignore_ascii_case("larp.exe")
                     }),
-                    "Select the VODKA executable (vodka.exe)"
+                    "Select the VODKA executable (tequila.exe)"
                 );
                 crate::config::validate_path("larpExe", self.selected)?;
                 self.selected
@@ -777,7 +777,7 @@ impl UpdateTarget<'_> {
 
 /// Resolve the selected tag again. Only the official release hosts determine what to install.
 pub fn install_and_restart(app: &AppHandle, base: &Path, core_exe: &Path, version: Option<&str>) -> Result<UpdateInfo> {
-    let mut info = match version {
+    let info = match version {
         Some(tag) => history::rollback(tag)?,
         None => check()?,
     };
@@ -801,26 +801,7 @@ pub fn install_and_restart(app: &AppHandle, base: &Path, core_exe: &Path, versio
         let archive = temp.reopen().context("Reopening downloaded update archive")?;
         Ok((install::unpack(archive, version)?, shaders))
     };
-    let (package, shaders) = match download(&info) {
-        Ok(package) => package,
-        // GitHub answered the check but the download failed: take the same
-        // version from the mirror, verified against the mirror's checksums.
-        Err(github) if info.source == Source::GitHub.name() => {
-            let mirror = history::release(Source::Mirror, Some(&format!("v{}", info.latest_version))).map_err(|e| {
-                anyhow!("Download from GitHub failed ({github:#}); the mirror could not be reached either ({e:#})")
-            })?;
-            ensure!(
-                mirror.latest_version == info.latest_version,
-                "Download from GitHub failed ({github:#}); the mirror does not have v{} yet",
-                info.latest_version
-            );
-            let package = download(&mirror)
-                .with_context(|| format!("GitHub download failed ({github:#}), then mirror download failed"))?;
-            info = mirror;
-            package
-        }
-        Err(error) => return Err(error),
-    };
+    let (package, shaders) = download(&info)?;
 
     let transaction = begin_file_transaction()?;
     emit_progress(
@@ -931,7 +912,7 @@ mod tests {
     #[test]
     fn cleanup_leaves_unrelated_backups_and_runners_untouched() {
         let folder = tempfile::tempdir().unwrap();
-        let old = folder.path().join("vodka-launcher.exe.old");
+        let old = folder.path().join("tequila-launcher.exe.old");
         let runner = b"MZ...VODKA-BUILD-ID:123456789abc-20261212000000;";
         for data in [b"manual backup".as_slice(), runner.as_slice()] {
             fs::write(&old, data).unwrap();
@@ -977,15 +958,15 @@ mod tests {
     #[test]
     fn release_allowlist_excludes_win32_aliases() {
         for path in [
-            "vodka.exe.",
-            "vodka-launcher.exe ",
+            "tequila.exe.",
+            "tequila-launcher.exe ",
             "scripts/get-runtimes.ps1:stream",
             "scripts./get-runtimes.ps1",
             "scripts/get-runtimes.ps1.",
             "scripts/NUL",
             "licenses/CONOUT$",
             "scripts/COM1.txt",
-            "scripts/.. /vodka.exe",
+            "scripts/.. /tequila.exe",
             "shader-replace/0123456789abcdef.pixel.dxil ",
             "shader-replace/LPT9.dxil",
             "shader-replace/0123456789abcdef.pixel.dxil::$DATA",
@@ -1001,7 +982,7 @@ mod tests {
 
     fn update_package() -> install::Package {
         let mut zip = zip::ZipWriter::new(tempfile::tempfile().unwrap());
-        for name in ["vodka.exe", "vodka-launcher.exe"] {
+        for name in ["tequila.exe", "tequila-launcher.exe"] {
             zip.start_file(name, SimpleFileOptions::default()).unwrap();
             zip.write_all(b"replacement").unwrap();
         }
@@ -1013,7 +994,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let base = dir.path();
         let current = base.join("launcher.exe");
-        let runner = base.join("vodka.exe");
+        let runner = base.join("tequila.exe");
         let other = base.join("other");
         fs::create_dir(&other).unwrap();
         fs::write(&current, b"launcher").unwrap();
@@ -1024,14 +1005,14 @@ mod tests {
             other.clone(),
             other.join("game.exe"),
             other.join("larp.exe"),
-            "vodka.exe".into(),
+            "tequila.exe".into(),
         ] {
             assert!(UpdateTarget { selected: &path, ..target }.root().is_err());
         }
         let root = target.root().unwrap();
         assert_eq!(root, base.canonicalize().unwrap());
         // A valid runner in a different directory cannot authorize the original destination.
-        let changed = other.join("vodka.exe");
+        let changed = other.join("tequila.exe");
         fs::write(&changed, b"other").unwrap();
         let redirected = UpdateTarget { selected: &changed, ..target };
         assert!(redirected.apply(&root, update_package(), |_| panic!()).is_err());
@@ -1052,7 +1033,7 @@ mod tests {
         fs::create_dir(&runner).unwrap();
         assert!(target.root().is_err());
         assert_eq!(fs::read(&current).unwrap(), b"launcher");
-        assert!(!base.join("vodka-launcher.exe").exists());
+        assert!(!base.join("tequila-launcher.exe").exists());
     }
 
     #[test]
@@ -1062,7 +1043,7 @@ mod tests {
         let current = base.join("launcher.exe");
         let runtime = base.join("runtime");
         fs::create_dir(&runtime).unwrap();
-        let core = runtime.join("vodka.exe");
+        let core = runtime.join("tequila.exe");
         fs::write(&current, b"launcher").unwrap();
         fs::write(&core, b"core").unwrap();
         let target = UpdateTarget { base, current: &current, selected: &core, rollback: false };
@@ -1090,7 +1071,7 @@ mod tests {
             let current = base.join("renamed.exe");
             fs::write(&current, b"launcher").unwrap();
             if rollback {
-                fs::write(base.join("vodka.exe"), b"original").unwrap();
+                fs::write(base.join("tequila.exe"), b"original").unwrap();
             }
             let target = UpdateTarget { base, current: &current, selected: Path::new(""), rollback };
             let root = target.root().unwrap();
@@ -1100,8 +1081,8 @@ mod tests {
                 assert_eq!(fs::read(exe).unwrap(), b"replacement");
                 Ok(())
             }).unwrap();
-            assert_eq!(fs::read(base.join("vodka.exe")).unwrap(), b"replacement");
-            assert_eq!(fs::read(base.join("vodka-launcher.exe")).unwrap(), b"replacement");
+            assert_eq!(fs::read(base.join("tequila.exe")).unwrap(), b"replacement");
+            assert_eq!(fs::read(base.join("tequila-launcher.exe")).unwrap(), b"replacement");
             assert!(!base.join("launcher-config.json").exists());
         }
     }
@@ -1114,8 +1095,8 @@ mod tests {
             let current = base.join("portable.exe");
             let config = base.join("launcher-config.json");
             let runner = base.join("separate/larp.exe");
-            let core = runner.with_file_name("vodka.exe");
-            let launcher = runner.with_file_name("vodka-launcher.exe");
+            let core = runner.with_file_name("tequila.exe");
+            let launcher = runner.with_file_name("tequila-launcher.exe");
             fs::create_dir(base.join("separate")).unwrap();
             fs::write(&runner, b"legacy").unwrap();
             fs::write(&current, b"portable").unwrap();
@@ -1224,11 +1205,11 @@ mod tests {
     #[test]
     fn parses_sha256sums_lines() {
         let hash = "6d8e088e9e26c112fccf49f4655b974637f537947412da59fe8942ec71a720ae";
-        let text = format!("# release sums\n{hash}  vodka-win64.zip\n");
+        let text = format!("# release sums\n{hash}  {ASSET_NAME}\n");
         assert_eq!(parse_checksum(&text, ASSET_NAME).as_deref(), Some(hash));
-        let star = format!("{} *dist/vodka-win64.zip\n", hash.to_uppercase());
+        let star = format!("{} *dist/{ASSET_NAME}\n", hash.to_uppercase());
         assert_eq!(parse_checksum(&star, ASSET_NAME).as_deref(), Some(hash));
-        assert_eq!(parse_checksum("badhash  vodka-win64.zip", ASSET_NAME), None);
+        assert_eq!(parse_checksum(&format!("badhash  {ASSET_NAME}"), ASSET_NAME), None);
     }
 
     #[test]
@@ -1240,7 +1221,7 @@ mod tests {
             (Some("new"), None),
         ] {
             let dir = tempfile::tempdir().unwrap();
-            let exe = dir.path().join("vodka.exe");
+            let exe = dir.path().join("tequila.exe");
             let readme = dir.path().join("README.md");
             fs::write(&exe, b"installed").unwrap();
             fs::write(&readme, b"original").unwrap();
@@ -1250,11 +1231,11 @@ mod tests {
             writer.start_file("README.md", options).unwrap();
             writer.write_all(b"update").unwrap();
             if let Some(bytes) = launcher {
-                writer.start_file("vodka-launcher.exe", options).unwrap();
+                writer.start_file("tequila-launcher.exe", options).unwrap();
                 writer.write_all(bytes.as_bytes()).unwrap();
             }
             if let Some(bytes) = core {
-                writer.start_file("vodka.exe", options).unwrap();
+                writer.start_file("tequila.exe", options).unwrap();
                 writer.write_all(bytes.as_bytes()).unwrap();
             }
             assert!(apply_archive(writer.finish().unwrap(), dir.path()).is_err());
@@ -1266,14 +1247,14 @@ mod tests {
     #[test]
     fn corrupt_late_zip_member_leaves_the_installed_release_untouched() {
         let dir = tempfile::tempdir().unwrap();
-        let core = dir.path().join("vodka.exe");
+        let core = dir.path().join("tequila.exe");
         fs::write(&core, b"installed").unwrap();
         let mut writer = zip::ZipWriter::new(tempfile::tempfile().unwrap());
         let options =
             SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
         for name in [
-            "vodka.exe",
-            "vodka-launcher.exe",
+            "tequila.exe",
+            "tequila-launcher.exe",
             "scripts/get-runtimes.ps1",
         ] {
             writer.start_file(name, options).unwrap();
@@ -1350,13 +1331,13 @@ mod tests {
     fn future_sidecars_install_roll_back_and_retire_with_the_incoming_pack() {
         let temp = tempfile::tempdir().unwrap();
         let root = temp.path();
-        let current = root.join("vodka-launcher.exe");
+        let current = root.join("tequila-launcher.exe");
         fs::write(&current, b"launcher").unwrap();
         let shader = "shader-replace/0123456789abcdef.compute.dxil";
         let sidecar = "shader-replace/0123456789abcdef.compute.meta";
         let apply = |include: bool, fail: bool| {
             let mut zip = zip::ZipWriter::new(tempfile::tempfile().unwrap());
-            for name in ["vodka-launcher.exe", "vodka.exe", shader]
+            for name in ["tequila-launcher.exe", "tequila.exe", shader]
                 .into_iter()
                 .chain(include.then_some(sidecar))
             {
@@ -1399,16 +1380,16 @@ mod tests {
             crate::pcsetup::SHADOW_OD,
             ".shader-pack-version",
         ];
-        let current = root.join("vodka-launcher.exe");
+        let current = root.join("tequila-launcher.exe");
         let new = "2dc364df5d3278b8.compute.dxil";
         for name in stale.into_iter().chain([new, "custom.dxil", "notes.txt"]) {
             fs::write(dir.join(name), name).unwrap();
         }
         fs::write(&current, b"original launcher").unwrap();
-        fs::write(root.join("vodka.exe"), b"original core").unwrap();
+        fs::write(root.join("tequila.exe"), b"original core").unwrap();
         let attempt = |fail: bool| {
             let mut zip = zip::ZipWriter::new(tempfile::tempfile().unwrap());
-            for name in ["vodka-launcher.exe", "vodka.exe", &format!("shader-replace/{new}")] {
+            for name in ["tequila-launcher.exe", "tequila.exe", &format!("shader-replace/{new}")] {
                 zip.start_file(name, SimpleFileOptions::default()).unwrap();
                 zip.write_all(b"new").unwrap();
             }
@@ -1428,7 +1409,7 @@ mod tests {
         for name in stale.into_iter().chain([new]) {
             assert_eq!(fs::read(dir.join(name)).unwrap(), name.as_bytes());
         }
-        assert_eq!(fs::read(root.join("vodka.exe")).unwrap(), b"original core");
+        assert_eq!(fs::read(root.join("tequila.exe")).unwrap(), b"original core");
         attempt(false).unwrap();
         assert!(stale.iter().all(|name| !dir.join(name).exists()));
         for name in ["custom.dxil", "notes.txt"] {
@@ -1452,8 +1433,8 @@ mod tests {
                 zip.start_file(name, SimpleFileOptions::default()).unwrap();
                 zip.write_all(name.as_bytes()).unwrap();
             };
-            add("vodka.exe");
-            add("vodka-launcher.exe");
+            add("tequila.exe");
+            add("tequila-launcher.exe");
             add(&format!("{stem}.dxil"));
             if promoted {
                 for name in &sidecars {
@@ -1468,7 +1449,7 @@ mod tests {
         for name in &sidecars {
             assert_eq!(fs::read(root.join(name)).unwrap(), name.as_bytes());
         }
-        let current = root.join("vodka-launcher.exe");
+        let current = root.join("tequila-launcher.exe");
         fs::write(&current, b"running launcher").unwrap();
         let failed = install::apply(package(false), root, Some(&current), |_| {
             assert!(sidecars.iter().all(|name| !root.join(name).exists()));
@@ -1503,9 +1484,9 @@ mod tests {
             let f = File::create(&zip_path).unwrap();
             let mut zw = zip::ZipWriter::new(f);
             let opts = SimpleFileOptions::default();
-            zw.start_file("vodka.exe", opts).unwrap();
+            zw.start_file("tequila.exe", opts).unwrap();
             zw.write_all(b"NEW-VODKA-CORE").unwrap();
-            zw.start_file("vodka-launcher.exe", opts).unwrap();
+            zw.start_file("tequila-launcher.exe", opts).unwrap();
             zw.write_all(b"NEW-LAUNCHER").unwrap();
             zw.start_file("shader-replace/0123456789abcdef.pixel.dxil", opts)
                 .unwrap();
@@ -1522,7 +1503,7 @@ mod tests {
             apply_archive(File::open(&zip_path).unwrap(), dir.path()).unwrap();
         assert!(installed_vodka);
         assert_eq!(launcher.as_deref(), Some(b"NEW-LAUNCHER".as_slice()));
-        assert_eq!(fs::read(dir.path().join("vodka.exe")).unwrap(), b"NEW-VODKA-CORE");
+        assert_eq!(fs::read(dir.path().join("tequila.exe")).unwrap(), b"NEW-VODKA-CORE");
         assert_eq!(
             fs::read(dir.path().join("shader-replace/0123456789abcdef.pixel.dxil")).unwrap(),
             b"SHADER"

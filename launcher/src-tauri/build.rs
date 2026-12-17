@@ -48,6 +48,12 @@ fn emit_shipped_shaders() {
 }
 
 fn main() {
+    // The Lite launcher (VITE_TEQUILA_EDITION=lite) updates from its own zip.
+    println!("cargo::rustc-check-cfg=cfg(tequila_lite)");
+    println!("cargo:rerun-if-env-changed=VITE_TEQUILA_EDITION");
+    if env::var("VITE_TEQUILA_EDITION").is_ok_and(|v| v == "lite") {
+        println!("cargo:rustc-cfg=tequila_lite");
+    }
     println!("cargo:rerun-if-changed=icons/icon.ico");
     println!("cargo:rerun-if-changed=icons/icon.png");
     // Release identity checked by scripts/build-release.ps1 (see apps/larp/build.rs).

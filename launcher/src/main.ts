@@ -564,8 +564,11 @@ async function main(): Promise<void> {
     void refreshRuntimes(false)
   }
   drawUpdateUi()
-  // TEQUILA: no automatic update check. VODKA's updater would offer
-  // upstream VODKA releases and replace this build with them.
+  // New TEQUILA releases from GitHub. Installing one replaces only the
+  // program files; saves are backed up and mods, cache and settings stay.
+  if (state.boot.platform?.updateMode !== 'manual') window.setTimeout(() => {
+    void checkForUpdates(false)
+  }, 1200)
 
   // Keep the Play checklist visible while recommendations load in the background.
   void refreshSetup()
