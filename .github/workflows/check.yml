@@ -35,10 +35,19 @@ jobs:
         run: node --test scripts/tests/issue-logs.test.mjs
       - name: Install pnpm
         run: npm install --global pnpm@11.21.0
-      - name: Check runtime and launcher
+      - name: Check the runtime
         # The DLSS model tests open files under the temp folder by their
         # final path. Keep that folder in the job's own work area.
         env:
           TEMP: ${{ runner.temp }}
           TMP: ${{ runner.temp }}
-        run: .\scripts\check.ps1
+        run: .\scripts\check.ps1 -Scope Runtime
+      - name: Check the launcher
+        # TEQUILA: also when the runtime step fails. Its one known failure,
+        # v072_cache_compat::shipped_replacements, compares DXIL compiled
+        # by this runner's DXC with upstream's release bytes.
+        if: ${{ !cancelled() }}
+        env:
+          TEMP: ${{ runner.temp }}
+          TMP: ${{ runner.temp }}
+        run: .\scripts\check.ps1 -Scope Launcher
