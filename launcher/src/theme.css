@@ -1,5 +1,5 @@
 /* ============================================================================
- * TEQUILA launcher — design tokens (default: Agave, night teal & tequila gold)
+ * TEQUILA launcher — design tokens (default: Midnight, midnight blue & tequila gold)
  * ----------------------------------------------------------------------------
  * Edit any block below (or use the in-app Palette Studio) to re-skin the
  * entire desktop launcher. Every surface, border, ink, control, and status
@@ -25,18 +25,18 @@
 :root,
 :root[data-theme="ember"] {
   color-scheme: dark;
-  --bg: #07110f;
-  --bg-elevated: #0c1a17;
-  --surface: #12261f;
-  --surface-hover: #1a3129;
-  --border: #1d332c;
-  --border-strong: #2f5246;
-  --fg: #f4efe2;
-  --fg-muted: #a8b5a8;
-  --fg-subtle: #6f8277;
+  --bg: #070b18;
+  --bg-elevated: #0c1226;
+  --surface: #141c36;
+  --surface-hover: #1c2646;
+  --border: #1f2a4a;
+  --border-strong: #33406b;
+  --fg: #f3f1ea;
+  --fg-muted: #a7b0c8;
+  --fg-subtle: #6f7a99;
   --accent: #f2b632;
   --accent-fg: #1a1000;
-  --ok: #9be15d;
+  --ok: #7ee0a0;
   --warn: #f2b632;
   --danger: #ff6b5b;
 }
