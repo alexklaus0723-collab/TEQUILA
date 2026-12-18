@@ -32,7 +32,13 @@ pub(crate) const SHADOW_OD: &str = "nvidia-od/191ecaed66eea3b1.compute.dxil";
 // the sorted release manifest (name, NUL, binary SHA-256), including the
 // guarded variant. Regenerate with bundled_shader_fingerprint when shipping
 // changed replacements. Launcher-only builds never read Cargo's DXC outputs.
-const SHADER_PACK_SHA256: &str = "0fa6e8f72eff21e413135767c7817a0e5c7a4218c5299b8c17e45dd4eca0fbd5";
+// TEQUILA compiles its replacements with the build runner's DXC, so the
+// release build passes the fingerprint of the exact shipped folder
+// (.github/scripts/shader-pack-fingerprint.py); otherwise use upstream's.
+const SHADER_PACK_SHA256: &str = match option_env!("TEQUILA_SHADER_PACK_SHA256") {
+    Some(hash) => hash,
+    None => "0fa6e8f72eff21e413135767c7817a0e5c7a4218c5299b8c17e45dd4eca0fbd5",
+};
 
 fn shader_fingerprint(dir: &Path, names: &[&str]) -> Result<String> {
     shader_fingerprint_with(dir, names, |_| None)

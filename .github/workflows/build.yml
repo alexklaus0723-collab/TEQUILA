@@ -67,6 +67,12 @@ jobs:
           $out = New-Item -ItemType Directory -Path dist\tequila
           Copy-Item target\x86_64-pc-windows-msvc\release\vodka.exe $out\tequila.exe
           Copy-Item target\shader-replace $out -Recurse
+          # The launcher checks the installed shader-replace against this
+          # build's own pack (compiled by this runner's DXC), not upstream's.
+          $pack = python .github\scripts\shader-pack-fingerprint.py . $out\shader-replace
+          if ($LASTEXITCODE -ne 0 -or $pack -notmatch '^[0-9a-f]{64}$') { throw 'Could not fingerprint shader-replace.' }
+          "TEQUILA_SHADER_PACK_SHA256=$pack" >> $env:GITHUB_ENV
+          "- shader pack: ``$pack``" >> $env:GITHUB_STEP_SUMMARY
           New-Item -ItemType Directory -Path $out\scripts, $out\licenses | Out-Null
           Copy-Item scripts\get-runtimes.ps1 $out\scripts
           Copy-Item LICENSE, TEQUILA.txt $out
@@ -198,7 +204,7 @@ jobs:
           $sums = foreach ($asset in $assets) { "$((Get-FileHash $asset -Algorithm SHA256).Hash.ToLower())  $asset" }
           [IO.File]::WriteAllText("$PWD\SHA256SUMS.txt", (($sums -join "`n") + "`n"))
           $assets += 'SHA256SUMS.txt'
-          $version = '0.3.2'
+          $version = '0.3.3'
           $tag = "v$version"
           # One release per version: a later push of the same version keeps
           # the published one, so an installed launcher never sees it change.

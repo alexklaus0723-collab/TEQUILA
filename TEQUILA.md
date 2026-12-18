@@ -1,6 +1,6 @@
 <img src="docs/tequila/icon.png" width="96" alt="TEQUILA">
 
-# TEQUILA 0.3.2 — как запускать и что настроить
+# TEQUILA 0.3.3 — как запускать и что настроить
 
 TEQUILA настроена под ПК: Ryzen 7 5700X, RTX 5060 8 ГБ, 32 ГБ RAM.
 Ядро называется `tequila.exe`, лаунчер — `tequila-launcher.exe`.
