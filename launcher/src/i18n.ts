@@ -76,6 +76,12 @@ export function getLanguage(): Locale {
   return language
 }
 
+/** Joins short facts in one line, such as a date and a slot count. */
+export function listSeparator(): string {
+  const language = getLanguage()
+  return language === 'ar' ? '، ' : /^(zh|ja)/.test(language) ? '、' : ', '
+}
+
 /** This build is TEQUILA: every message says so, in every language. */
 // A folder named VODKA inside a path (F:\\Games\\VODKA\\...) keeps its name.
 function brand(text: string): string {
@@ -98,7 +104,7 @@ export function t(source: string, ...args: (string | number)[]): string {
   // Keep the two operands together in an RTL sentence. The inner isolates
   // still protect each operand (including Arabic digits and localized units).
   const template = language === 'ar'
-    ? text.replace(/\{\d+\}\s*\/\s*\{\d+\}/g, '\u2066$&\u2069')
+    ? text.replace(/\{\d+\}\s*[/-]\s*\{\d+\}/g, '\u2066$&\u2069')
     : text
   const formatted = template.replace(/\{(\d+)\}/g, (key, index) => {
     const value = args[Number(index)]
@@ -108,6 +114,6 @@ export function t(source: string, ...args: (string | number)[]): string {
   })
   // Runtime downloads also join two separately formatted sizes with a slash.
   // Keep each value with its unit and the separator between two LTR runs.
-  if (language === 'ar' && /^\{0\} (?:[KMG]i)?B$/.test(source)) return '\u200e\u2066' + formatted + '\u2069\u200e'
+  if (language === 'ar' && /^\{0\} (?:[KMG]i?)?B$/.test(source)) return '\u200e\u2066' + formatted + '\u2069\u200e'
   return formatted
 }

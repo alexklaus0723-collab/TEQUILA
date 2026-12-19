@@ -1,174 +1,287 @@
 import { advancedEngineFields, graphicsTabFields, postfxFields, upscalingTabFields, worldFields } from './controls'
 import { t } from './i18n'
-import { flushSettingWrites, saveConfig } from './persistence'
-import { formatChoiceLabel, isNvidiaGpu, settingValue } from './render'
+import { flushSettingWrites, forkDefaultProfile, saveConfig } from './persistence'
+import { dlssFgStackState, isNvidiaGpu, settingValue } from './render'
 import { state } from './state'
-import { type LaunchOptions, type Values } from './types'
+import type { LaunchOptions, Values } from './types'
 import { views } from './views'
 
-type GraphicsPreset = {
+export type GraphicsPreset = {
   launch: Partial<LaunchOptions>
   settings: Values
 }
 
 type Profile = {
-  id: string, label: string, console: string, mode: string, texture: string, draw: string, density: string, blur: string,
-  // Only TEQUILA sets the output size; the others keep the player's.
-  resolution?: string
+  id: string, label: string, mode: string, draw: string, density: string, hint: string,
+  // TEQUILA presets also choose the console profile, textures, blur and the
+  // output size; the VODKA ones keep the player's.
+  console?: string, texture?: string, blur?: string, resolution?: string,
   // TEQUILA 60: the title's own upscaler (TAAU) instead of DLSS or FSR, no
   // frame generation, this frame-rate cap, and full shader preparation.
   fps?: string
 }
 
 const profiles: Profile[] = [
-  { id: 'performance', label: 'Performance', console: 'series-s', mode: 'performance', texture: '1 level down', draw: '80%', density: '65%', blur: 'off' },
-  { id: 'balanced', label: 'Balanced', console: 'series-s', mode: 'quality', texture: 'full', draw: '100%', density: '100%', blur: 'default' },
-  { id: 'quality', label: 'Quality', console: 'series-x', mode: 'native', texture: 'full', draw: '125%', density: '100%', blur: 'default' },
+  { id: 'max-fps', label: 'Max FPS', mode: 'performance', draw: '50%', density: '40%',
+    hint: 'Highest FPS for 8 GB GPUs. Softer image.' },
+  { id: 'performance', label: 'Performance', mode: 'balanced', draw: '70%', density: '50%',
+    hint: 'Smooth FPS with clean visuals.' },
+  { id: 'balanced', label: 'Balanced', mode: 'quality', draw: '80%', density: '75%',
+    hint: 'Best mix of sharpness and FPS.' },
+  { id: 'quality', label: 'Quality', mode: 'quality', draw: '100%', density: '100%',
+    hint: 'Full draw distance, crowds, and sharp upscaling.' },
   // TEQUILA, for an 8 GB RTX 50 card at 2560x1440: Series S keeps the title's memory
-  // inside the card (Series X is flagged Heavy VRAM), DLSS Quality renders
-  // 1707x960, frame generation doubles the frames shown. Textures stay full;
-  // the card budget lowers them only when memory nearly runs out.
-  { id: 'tequila', label: 'TEQUILA', console: 'series-s', mode: 'quality', texture: 'full', draw: '125%', density: '100%', blur: 'default', resolution: '2560x1440' },
-  // TEQUILA Lite, for weak laptops and integrated graphics (AMD Radeon,
-  // Intel): 1920x1080 rendered at 960x540, frame generation 2x (FSR on
-  // AMD and Intel, DLSS on RTX). Integrated graphics take their memory
-  // from system RAM, so textures drop two levels. Frame generation from a
-  // low frame rate adds input lag; FSR and XeSS go no higher than 2x.
-  // TEQUILA 60, for real frames rather than generated ones: the title's
-  // own upscaler (1920x1080 rendered at 1280x720) costs the card least and
-  // has no DLSS or FSR ghosting; no frame generation, whose made-up frames
-  // smear at high speed; the cap raised to 60. Fast driving streams the
-  // world fastest, so the draw distance stays at 100%, crowds and traffic
-  // drop to 65%, and shaders are prepared in full before play (no lazy
-  // compilation) so that new stretches of road do not stall on them.
-  // Whether 60 is reached depends on the scene: the city is the hardest.
-  { id: 'sixty', label: 'TEQUILA 60', console: 'series-s', mode: 'quality', texture: 'full', draw: '100%', density: '65%', blur: 'off', resolution: '1920x1080', fps: '60' },
-  { id: 'lite', label: 'TEQUILA Lite', console: 'series-s', mode: 'performance', texture: '2 levels down', draw: '50%', density: '40%', blur: 'off', resolution: '1920x1080' },
+  // inside the card, DLSS Quality renders 1707x960, frame generation doubles the
+  // frames shown. Textures stay full; the card budget lowers them only when memory
+  // nearly runs out.
+  { id: 'tequila', label: 'TEQUILA', mode: 'quality', draw: '125%', density: '100%',
+    console: 'series-s', texture: 'full', blur: 'default', resolution: '2560x1440',
+    hint: 'For 8 GB RTX 40/50 cards: 2560×1440, DLSS Quality and frame generation 2×.' },
+  // TEQUILA 60, for real frames rather than generated ones: the title's own
+  // upscaler (1920x1080 rendered at 1280x720) costs the card least and has no
+  // DLSS or FSR ghosting; no frame generation, whose made-up frames smear at
+  // high speed; the cap raised to 60. Fast driving streams the world fastest,
+  // so the draw distance stays at 100%, crowds and traffic drop to 65%, and
+  // shaders are prepared in full before play so that new stretches of road do
+  // not stall on them. Whether 60 is reached depends on the scene.
+  { id: 'sixty', label: 'TEQUILA 60', mode: 'quality', draw: '100%', density: '65%',
+    console: 'series-s', texture: 'full', blur: 'off', resolution: '1920x1080', fps: '60',
+    hint: 'Real frames for fast driving: 1920×1080, no frame generation, up to 60 FPS.' },
+  // TEQUILA Lite, for weak laptops and integrated graphics: 1920x1080 rendered
+  // at 960x540, frame generation 2x. Integrated graphics take their memory from
+  // system RAM, so textures drop two levels.
+  { id: 'lite', label: 'TEQUILA Lite', mode: 'performance', draw: '50%', density: '40%',
+    console: 'series-s', texture: '2 levels down', blur: 'off', resolution: '1920x1080',
+    hint: 'For weak laptops and integrated graphics: 1920×1080, lowest detail.' },
 ]
 
-function presetOverrides(): [string, string][] {
-  const pins = state.config.linux?.pins
-  if (!pins) return []
-  return (['upscaler', 'upscaler_mode', 'frame_generation'] as const)
-    .flatMap(key => pins[key] ? [[key, pins[key]]] : [])
+// Adapted from recompdev/tequila v0.3.0 (49973e7, GPL-3.0) and LMB v0.6.3.
+// Only the console selector owns these detail overrides.
+const proDetail: Values = {
+  bvh_quality: 'ultra',
+  rt_directional_shadows: 'low',
+  rt_lod_light_shadows: 'on',
+  rt_dynamic_shadows: 'on',
+  global_illumination_quality: 'high',
+  reflection_quality: 'high',
+  mirror_quality: 'high',
+  directional_shadow_quality: 'high',
+  local_shadow_quality: 'high',
+  shadow_soft_shadows: 'high',
+  directional_screen_space_shadow_quality: '2',
+  lighting_quality: 'high',
+  particle_quality: 'high',
+  subsurface_scatter_quality: 'high',
+  tessellation: 'high',
+  texture_quality: 'high',
+  volumetrics_quality: 'medium',
+  water_quality: 'high',
+  async_compute_enabled: 'on',
+  damage_models_enabled: 'on',
+  decal_quality: 'high',
+  decoration_resolution_shift: '0',
+  deepsurface_quality: 'high',
+  fur_display_quality: 'high',
+  hair_gpu_memory_budget: 'high',
+  hair_simulation_quality: 'high',
+  texture_streaming_quality: 'medium',
+  ped_max_texture_quality: 'high',
+  ped_prop_max_texture_quality: 'high',
+  pom_quality: 'high',
+  shadow_alpha_shadow_quality: 'high',
+  shadow_alpha_tinted_shadows: 'on',
+  shadow_grass_shadows: 'high',
+  shadow_long_shadows: 'on',
+  shadow_particle_shadows: 'on',
+  tree_tessellation_enabled: 'off',
+  vehicle_max_texture_quality: 'ultra',
+  vehicle_hd_count: '2',
+  volumetrics_lighting_quality: 'medium',
+  volumetrics_raymarch_resolution_unclamped: 'on',
+  water_lighting_quality: 'high',
+  water_simulation_quality: 'high',
+  water_surface_wave_sim_quality: 'high',
+  weapon_max_texture_quality: 'medium',
+  map_msaa: 'on',
+  vrs_enabled: 'on',
+  timecycle_quality: 'medium',
 }
 
-function upscalingPreset(nvidia: boolean, mode: string): GraphicsPreset {
-  const provider = nvidia ? 'dlss' : 'fsr'
-  const settings: Values = {
-    upscaler: provider, upscaler_mode: mode, frame_generator: provider, frame_generation: '2x',
+export function activeConsoleProfile() {
+  if (state.config.launch.console !== 'series-x') return 'series-s'
+  // Pro is stored as Series X plus overrides, with no separate profile ID.
+  // A majority distinguishes a customized Pro from isolated Series X tweaks.
+  const entries = Object.entries(proDetail)
+  const matches = entries.filter(([key, value]) => settingValue(key) === value)
+  return matches.length > entries.length / 2 ? 'ps5-pro' : 'series-x'
+}
+
+export function consoleProfileEdit(id: string): GraphicsPreset {
+  const pro = id === 'ps5-pro'
+  if (!pro && activeConsoleProfile() !== 'ps5-pro') {
+    return { launch: { console: id }, settings: {} }
   }
-  // Compute the writable subset once. Matching, preview and apply must agree.
-  for (const [key] of presetOverrides()) delete settings[key]
-  if (nvidia) settings.reflex = 'on'
-  return { launch: nvidia ? { useMfgUnlocker: true } : {}, settings }
-}
-
-// No upscaler but the title's own and no frame generation; the player's
-// pinned upscaling and frame-rate rows stay as they are.
-function realFramesPreset(fps: string): GraphicsPreset {
-  const settings: Values = { upscaler: 'off', frame_generation: 'off', frame_rate: fps }
-  const pins = state.config.linux?.pins
-  for (const key of Object.keys(settings)) if (pins?.[key as keyof typeof pins]) delete settings[key]
-  return { launch: { prepareMode: 'full', lazyPipelines: false }, settings }
-}
-
-function realFramesLabels(settings: Values, fps: string): string[] {
-  return [
-    ...('upscaler' in settings ? [t('{0}: {1}', t('Upscaler'), t('Game Default (TAAU)'))] : []),
-    ...('frame_generation' in settings ? [t('{0}: {1}', t('Frame generation'), t('Off'))] : []),
-    ...('frame_rate' in settings ? [t('{0}: {1}', t('Frame-rate cap'), fps)] : []),
-    t('{0}: {1}', t('Shader preparation'), t('Full')),
-  ]
-}
-
-function graphicsPresets() {
   const nvidia = isNvidiaGpu()
+  const dlss = nvidia && ['default', 'dlss'].includes(settingValue('upscaler'))
+  const settings: Values = {
+    ...proDetail,
+    ray_reconstruction: nvidia ? 'on' : 'default',
+    reflex: nvidia ? 'boost' : 'default',
+  }
+  if (!pro) {
+    for (const [key, value] of Object.entries(settings)) {
+      if (settingValue(key) !== value) delete settings[key]
+      else settings[key] = key === 'reflex' && dlss ? 'on' : 'default'
+    }
+  }
+  return { launch: { console: pro ? 'series-x' : id }, settings }
+}
+
+export function presetOverrides() {
+  const pins = state.config.linux?.pins
+  return (['upscaler', 'upscaler_mode', 'frame_generation'] as const).filter(key => pins?.[key])
+}
+
+export function smartFrameGeneration(enabled = true): GraphicsPreset {
+  // Keep the unlocker choice: RTX 20/30 load it at launch to switch DLSS on in F10.
+  if (!enabled) return { launch: {}, settings: { frame_generation: 'default' } }
+  const multiplier = state.config.linux?.pins.frame_generation ?? '2x'
+  const { provider, streamlineReady, mfgReady } = dlssFgStackState(multiplier, 'dlss')
+  // Never trade away the player's neural rendering preference in an automatic preset.
+  const unlock = provider === 'unlocker' && streamlineReady && mfgReady && settingValue('neural_rendering') !== 'on'
+  const dlss = streamlineReady && (provider === 'native' || provider === 'int8' || unlock)
+  return {
+    launch: { useMfgUnlocker: unlock },
+    settings: { frame_generator: dlss ? 'dlss' : 'fsr', frame_generation: '2x' },
+  }
+}
+
+export function graphicsPresets() {
+  const nvidia = isNvidiaGpu()
+  const fg = smartFrameGeneration()
+  const pins = presetOverrides()
   return profiles.map(profile => {
-    const { launch, settings } = profile.fps ? realFramesPreset(profile.fps) : upscalingPreset(nvidia, profile.mode)
-    launch.console = profile.console
-    if (profile.resolution) launch.resolution = profile.resolution
+    const settings: Values = profile.fps
+      ? { upscaler: 'off', frame_generation: 'off', frame_rate: profile.fps }
+      : { ...fg.settings, upscaler: nvidia ? 'dlss' : 'fsr', upscaler_mode: profile.mode }
     Object.assign(settings, {
-      texture_detail: profile.texture, draw_scale: profile.draw, crowd_density: profile.density,
-      traffic_density: profile.density, motion_blur: profile.blur, depth_of_field: profile.blur,
+      texture_detail: profile.texture ?? (profile.id === 'max-fps' ? '1 level down' : 'full'),
+      draw_scale: profile.draw, lod_scale: 'default',
+      crowd_density: profile.density, traffic_density: profile.density,
     })
-    const mode = profile.mode === 'native' && !nvidia ? t('Native') : formatChoiceLabel(profile.mode)
-    const description = [
-      ...(profile.resolution ? [profile.resolution.replace('x', '×')] : []),
-      profile.console === 'series-s' ? 'Series S' : 'Series X',
-      ...(profile.fps ? realFramesLabels(settings, profile.fps) : presetOverrides().length
-        ? [upscalingPresetLabel(nvidia, profile.mode)]
-        : [t('{0} {1} + {0} FG 2×', nvidia ? 'DLSS' : 'FSR', mode), ...(nvidia ? [t('Reflex and MFG-Unlocker on')] : [])]),
-      t('Textures {0}', formatChoiceLabel(profile.texture)),
-      t('Draw distance {0}', profile.draw), t('Crowds and traffic {0}', profile.density),
-      t('Motion blur and depth of field {0}', formatChoiceLabel(profile.blur)),
-    ].join(' · ')
-    return { id: profile.id, label: profile.label, description, launch, settings }
+    if (profile.blur) Object.assign(settings, { motion_blur: profile.blur, depth_of_field: profile.blur })
+    for (const key of pins) delete settings[key]
+    if (profile.fps && state.config.linux?.pins.frame_rate) delete settings.frame_rate
+    const launch: Partial<LaunchOptions> = profile.fps ? { prepareMode: 'full', lazyPipelines: false } : { ...fg.launch }
+    if (profile.console) launch.console = profile.console
+    if (profile.resolution) launch.resolution = profile.resolution
+    return { ...profile, launch, settings }
   })
 }
 
-// Preserve the player's output size, FPS cap and other independent choices.
-// Track them alongside the preset so changing any graphics row also clears it.
-function graphicsSnapshot(): string {
+// The player's output size, FPS cap and other independent choices, so auto
+// setup can tell whether anything changed since it chose a preset.
+export function graphicsSnapshot(): string {
   return JSON.stringify([...graphicsTabFields, ...postfxFields, ...upscalingTabFields, ...worldFields, ...advancedEngineFields]
     .map(key => key in state.config.launch ? state.config.launch[key as keyof LaunchOptions] : settingValue(key)))
 }
 
-const snapshotKey = 'vodka.graphicsPreset'
-let snapshot: string | null = null
-function matchesPreset({ launch, settings }: GraphicsPreset): boolean {
-  if (state.hardwarePending) return false
-  if (!snapshot) {
-    try { snapshot = localStorage.getItem(snapshotKey) } catch { /* session only */ }
-  }
-  return (!snapshot || snapshot === graphicsSnapshot()) &&
-    Object.entries(launch).every(([key, value]) => state.config.launch[key as keyof LaunchOptions] === value) &&
-    Object.entries(settings).every(([key, value]) => settingValue(key) === value)
+// Frame generation is independently adjustable and runtime availability can change.
+export function matchesPreset({ settings }: GraphicsPreset): boolean {
+  return !state.hardwarePending &&
+    Object.entries(settings).every(([key, value]) =>
+      key === 'frame_generation' || key === 'frame_generator' || settingValue(key) === value)
 }
 
-function applyPreset({ launch, settings }: GraphicsPreset, label?: string): void {
+export function needsMoreVram(id: string): boolean {
+  const bytes = state.hardware?.vramBytes
+  return id === 'ps5-pro' && bytes != null && bytes > 0 && bytes < 11.5 * 2 ** 30
+}
+
+export function applyPreset({ launch, settings }: GraphicsPreset, label?: string): void {
   if (Object.keys(launch).length) {
     Object.assign(state.config.launch, launch)
-    void saveConfig().catch(() => undefined) // saveConfig reports the error.
+    void saveConfig(Object.keys(settings).length ? undefined : label).catch(() => undefined) // saveConfig reports the error.
   }
+  void applyPresetSettings(settings, label)
+}
+
+export function applyPresetSettings(settings: Values, label?: string): Promise<void> {
+  if (!Object.keys(settings).length) return Promise.resolve()
   for (const [key, value] of Object.entries(settings)) {
     state.pendingSettingWrites[key] = value
     if (value === 'default') delete state.values[key]
     else state.values[key] = value
   }
-  void flushSettingWrites(label)
+  return flushSettingWrites(label)
 }
 
-function applyGraphicsPreset(id: string): void {
-  const preset = graphicsPresets().find(item => item.id === id)
-  if (!preset || state.hardwarePending) return
-  applyPreset(preset, presetOverrides().length ? preset.description : t(preset.label))
-  snapshot = graphicsSnapshot()
-  try { localStorage.setItem(snapshotKey, snapshot) } catch { /* session only */ }
-  views.refreshSettingsViewPreservingFocus()
+let historyEntry: { profile: string; dataDir: string; id?: string; undo?: GraphicsPreset } | undefined
+
+export function clearPresetHistory(): void {
+  historyEntry = undefined
 }
 
-function upscalingPresetLabel(nvidia: boolean, mode = 'quality'): string {
-  const overrides = presetOverrides()
-  if (overrides.length) {
-    const { settings } = upscalingPreset(nvidia, mode)
-    const applied = ['upscaler', 'upscaler_mode', 'frame_generator', 'frame_generation']
-      .filter(key => key in settings)
-      .map(key => t('{0}: {1}', t(state.definitions.get(key)?.label ?? key), formatChoiceLabel(settings[key])))
-    if (nvidia) applied.push(t('Reflex and MFG-Unlocker on'))
-    const excluded = overrides.map(([key, value]) =>
-      t('{0}: {1}', t(state.definitions.get(key)?.label ?? key), formatChoiceLabel(value)))
-    return [...applied, t('Unchanged by preset · {0}', excluded.join(', '))].join(' · ')
+export function presetHistory(currentId?: string) {
+  if (currentId && state.settingsLoaded) {
+    const { activeProfile: profile, paths: { dataDir } } = state.config
+    if (historyEntry?.profile !== profile || historyEntry?.dataDir !== dataDir) {
+      historyEntry = { profile, dataDir, id: currentId }
+    } else historyEntry.id = currentId
   }
-  return nvidia ? t('DLSS Quality + DLSS FG 2× + Reflex + MFG-Unlocker') : t('FSR Quality + FSR FG 2×')
+  if (historyEntry?.profile === state.config.activeProfile && historyEntry?.dataDir === state.config.paths.dataDir) {
+    return historyEntry
+  }
 }
 
-// The Settings shortcut changes only upscaling and frame generation.
-function applyBestPreset(): void {
-  if (state.hardwarePending) return
-  const nvidia = isNvidiaGpu()
-  applyPreset(upscalingPreset(nvidia, 'quality'), upscalingPresetLabel(nvidia))
+// Capture only keys owned by that action, including missing INI overrides.
+export function presetUndo(edit: GraphicsPreset): GraphicsPreset {
+  const launch = state.config.launch
+  return {
+    launch: Object.fromEntries(Object.keys(edit.launch).map(key => [key, launch[key as keyof LaunchOptions]])),
+    settings: Object.fromEntries(Object.keys(edit.settings).map(key => [key, settingValue(key, 'saved')])),
+  }
+}
+
+export function applyWithUndo(edit: GraphicsPreset, label: string, tier?: string): void {
+  if (state.hardwarePending || !state.settingsLoaded || state.editingProfile) return
+  const undo = presetUndo(edit)
+  const id = tier ?? presetHistory()?.id ?? graphicsPresets().find(matchesPreset)?.id
+  if (state.config.activeProfile === 'Default') forkDefaultProfile()
+  historyEntry = { profile: state.config.activeProfile, dataDir: state.config.paths.dataDir, id, undo }
+  applyPreset(edit, label)
   views.refreshSettingsViewPreservingFocus()
 }
 
-export { applyBestPreset, applyGraphicsPreset, applyPreset, graphicsPresets, graphicsSnapshot, matchesPreset, presetOverrides, upscalingPresetLabel }
+export function applyConsoleProfile(id: string): void {
+  if (!['series-s', 'series-x', 'ps5-pro'].includes(id)) return
+  applyWithUndo(consoleProfileEdit(id), t('Console profile'))
+}
+
+export function applyGraphicsPreset(id: string): void {
+  const preset = graphicsPresets().find(item => item.id === id)
+  if (preset) applyWithUndo(preset, t(preset.label), id)
+}
+
+export function undoGraphicsPreset(): void {
+  const entry = presetHistory()
+  if (!entry?.undo || state.editingProfile) return
+  for (const key of presetOverrides()) delete entry.undo.settings[key]
+  applyPreset(entry.undo, t('Undo'))
+  entry.undo = undefined
+  views.refreshSettingsViewPreservingFocus()
+}
+
+export function experimentalOverrides(): string[] {
+  // A Pro profile can have extra overrides. Keep its curated detail intact.
+  const pro = activeConsoleProfile() === 'ps5-pro'
+  return [...state.definitions.values()]
+    .filter(({ advanced, key }) => advanced && settingValue(key) !== 'default' && !(pro && settingValue(key) === proDetail[key]))
+    .map(def => def.key)
+}
+
+export function resetExperimental(): void {
+  const settings = Object.fromEntries(experimentalOverrides().map(key => [key, 'default']))
+  applyPreset({ launch: {}, settings }, t('Reset'))
+  views.refreshSettingsViewPreservingFocus()
+}

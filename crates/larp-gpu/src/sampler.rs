@@ -116,42 +116,9 @@ pub(crate) fn console(words: &[u32; 27]) -> D3D12_SAMPLER_DESC {
     .host()
 }
 
-/// `desc` with 16 samples along the slant where the title asks for plain
-/// anisotropic filtering with fewer (2 to 15). Kept as made: samplers it filters
-/// another way or asks one sample of, comparison and minimum or maximum ones,
-/// and those of one level. The static samplers in shaders keep theirs: the
-/// driver's cached pipelines hold their places (`crate::pipeline` `samplers`).
-pub(crate) fn full_anisotropy(mut desc: D3D12_SAMPLER_DESC) -> D3D12_SAMPLER_DESC {
-    const MOST: u32 = 16;
-    if desc.Filter == D3D12_FILTER_ANISOTROPIC && (2..MOST).contains(&desc.MaxAnisotropy) && desc.MinLOD < desc.MaxLOD {
-        desc.MaxAnisotropy = MOST;
-    }
-    desc
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn only_plain_anisotropic_samplers_are_raised_to_sixteen() {
-        let made = |filter: u32, samples: u32, compare: u32, mode: u32, max_lod: f32| {
-            let mut words = [0; 27];
-            (words[1], words[2], words[3]) = (filter, filter, 2);
-            (words[5], words[10]) = (mode, max_lod.to_bits());
-            (words[13], words[16]) = (samples, compare);
-            full_anisotropy(console(&words)).MaxAnisotropy
-        };
-        for samples in [2, 4, 8, 16] {
-            assert_eq!(made(3, samples, 0, 0, 12.0), 16);
-        }
-        // One sample, bilinear, comparison, minimum, and a single level.
-        assert_eq!(made(3, 1, 0, 0, 12.0), 1);
-        assert_eq!(made(1, 8, 0, 0, 12.0), 1);
-        assert_eq!(made(3, 8, 4, 0, 12.0), 8);
-        assert_eq!(made(3, 8, 0, 1, 12.0), 8);
-        assert_eq!(made(3, 8, 0, 0, 0.0), 8);
-    }
 
     #[test]
     fn combine_bias_words_before_host_policy() {

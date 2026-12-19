@@ -79,6 +79,8 @@ jobs:
           Copy-Item crates\larp-gpu\d3d12ma\LICENSE.txt $out\licenses\D3D12MA-LICENSE.txt
           Copy-Item crates\larp-gpu\d3d12ma\NOTICES.txt $out\licenses\D3D12MA-NOTICES.txt
           Copy-Item crates\larp-ultrawide\CREDITS.txt $out\licenses\VI-Ultrawide-CREDITS.txt
+          Copy-Item crates\larp-overlay\assets\OFL.txt $out\licenses\Archivo-OFL.txt
+          Copy-Item crates\larp-gpu\src\nis\LICENSE.txt $out\licenses\NIS-LICENSE.txt
 
           # Every shader source must have its output, the Blackwell variant too.
           $sources = @(Get-ChildItem shaders\replace -File -Filter *.hlsl)
@@ -204,7 +206,7 @@ jobs:
           $sums = foreach ($asset in $assets) { "$((Get-FileHash $asset -Algorithm SHA256).Hash.ToLower())  $asset" }
           [IO.File]::WriteAllText("$PWD\SHA256SUMS.txt", (($sums -join "`n") + "`n"))
           $assets += 'SHA256SUMS.txt'
-          $version = '0.3.3'
+          $version = '0.4.0'
           $tag = "v$version"
           # One release per version: a later push of the same version keeps
           # the published one, so an installed launcher never sees it change.

@@ -46,6 +46,22 @@ function updateMenu(): string {
     </div>`
 }
 
+export function positionUpdateMenu(): void {
+  const menu = el('update-menu')
+  const trigger = el('rail-update-btn')
+  if (!menu?.matches(':popover-open') || !trigger) return
+  const anchor = trigger.getBoundingClientRect()
+  const { width, height } = menu.getBoundingClientRect()
+  const margin = 12
+  const gap = 6
+  const left = document.documentElement.dir === 'rtl' ? anchor.right - width : anchor.left
+  const above = anchor.top - height - gap
+  const below = anchor.bottom + gap
+  const top = above >= margin || anchor.top > window.innerHeight - anchor.bottom ? above : below
+  menu.style.left = Math.max(margin, Math.min(left, window.innerWidth - width - margin)) + 'px'
+  menu.style.top = Math.max(margin, Math.min(top, window.innerHeight - height - margin)) + 'px'
+}
+
 function drawUpdateUi(): void {
   const close = document.querySelector<HTMLButtonElement>('[data-action="win-close"]')
   if (close) close.disabled = updateLocksClose()
@@ -55,7 +71,7 @@ function drawUpdateUi(): void {
   const rail = el<HTMLButtonElement>('rail-update-btn')
   if (rail) {
     rail.disabled = state.updateInstalling
-    rail.classList.toggle('has-update', !!available)
+    rail.classList.toggle('has-update', !!available && !state.updateInstalling)
     const label = state.updateInstalling ? t('Updating…') : state.updateChecking ? t('Checking…')
       : available ? t('Update v{0}', available.latestVersion) : t('Updates')
     rail.innerHTML = `<bdi dir="ltr" class="rail-update-ver">v${esc(version)}</bdi><span class="rail-update-label">${esc(label)}</span>
@@ -297,6 +313,7 @@ async function installUpdate(version?: string): Promise<void> {
   state.updateProgress = { stage: 'checking', message: 'Starting update…', bytes: 0, total: null }
   views.updateChrome()
   try {
+    if (state.runtimeAuto?.active) await state.runtimeAuto.stop()
     await flushPendingWrites()
     await invoke<UpdateInfo>('install_update', { larpExe: state.config.paths.larpExe, version: version ?? null })
   } catch (error) {
@@ -304,6 +321,7 @@ async function installUpdate(version?: string): Promise<void> {
     state.updateProgress = undefined
     setNotice(error, true)
     views.updateChrome()
+    state.runtimeAuto?.settled()
   }
 }
 

@@ -35,7 +35,9 @@ import {
   handleSettingsShortcut,
   syncSettingsCounts,
   handleLaunchInput,
+  revealSetting,
   refreshSettingsViewPreservingFocus,
+  saveSegmentedSetting,
   setLaunchOptionValue,
   syncSliderInPlace,
 } from './pages/settings'
@@ -53,7 +55,9 @@ import {
   isValidHex,
   resolveEffectiveTokens,
 } from './palette'
-import { changePath, pickPath, refreshReady } from './paths'
+import { changePath, pickPath, refreshReady, resolveCoreMismatch } from './paths'
+import { applyConsoleProfile, applyPreset, smartFrameGeneration } from './graphics-presets'
+import { clearTrimUndo } from './vram-fit'
 import { refreshSettings, saveConfig, saveTitleSetting } from './persistence'
 import { el, formatTimestamp } from './render'
 import { beginPreparation, finishPreparation } from './preparation'
@@ -68,10 +72,13 @@ import {
   getTopbarSubtitle,
   launchProcess,
   mountShell,
+  playBrandIntro,
+  redrawFilteredSettings,
   renderPane,
   runAction,
-  selectTab,
+  selectTab, navigate, selectSub,
   setPaletteOpen,
+  startBootSplash,
   syncWindowMaxState,
   updateChrome,
   updatePaletteTrigger,
@@ -80,6 +87,7 @@ import {
 } from './shell'
 import { editProfile, profileEditBlocked, showProfileEditor } from './profiles'
 import { state } from './state'
+import { createRuntimeAuto } from './runtime-auto'
 import {
   type Bootstrap,
   type Hardware,
@@ -99,6 +107,9 @@ import './mods.css'
 import './theme.css'
 import './style.css'
 import './shell.css'
+import './redesign.css'
+import './brand-dawn.css'
+import { showRow, stepRow } from './pages/settings/selector'
 import './tequila.css'
 
 function wireEvents(): void {
@@ -114,10 +125,23 @@ function wireEvents(): void {
     }
 
     const button = target.closest<HTMLButtonElement>('button')
+    const row = target.closest<HTMLElement>('#settings-content .setting-row')
+    if (row && !state.updateInstalling) {
+      if (!row.classList.contains('focused')) showRow(row)
+      if (button?.dataset.step) {
+        row.focus({ preventScroll: true })
+        stepRow(row, Number(button.dataset.step))
+        return
+      }
+      if (!button && !target.closest('label, input, select, .picker')) row.querySelector<HTMLButtonElement>('.sub-link')?.click()
+    }
     if (!button || (state.updateInstalling && !button.closest('.win-controls'))) return
 
     try {
-      if (button.dataset.runnerAction) {
+      if (button.dataset.rowReset !== undefined) document.querySelector<HTMLButtonElement>('.focused .revert-btn, .focused [data-clear-path]')?.click()
+      else if (button.dataset.sub) selectSub(button.dataset.sub)
+      else if (button.dataset.use) revealSetting(button.dataset.use)
+      else if (button.dataset.runnerAction) {
         await runRunnerAction(button.dataset.runnerAction)
       } else if (button.dataset.uiScale) {
         writeUiScale(button.dataset.uiScale)
@@ -152,6 +176,8 @@ function wireEvents(): void {
       } else if (button.dataset.action) {
         await runAction(button.dataset.action, button)
         if (button.dataset.action.startsWith('setup-') && state.firstRunPending && state.tab === 'Play') renderPane()
+      } else if (button.dataset.core) {
+        await resolveCoreMismatch(button.dataset.core)
       } else if (button.dataset.pick) {
         await pickPath(button.dataset.pick as keyof Paths | 'mfgUnlocker')
       } else if (button.dataset.clearPath) {
@@ -167,8 +193,14 @@ function wireEvents(): void {
         const key = button.dataset.segKey
         const val = button.dataset.segValue
         if (kind === 'setting') {
-          saveTitleSetting(key, val)
+          if (state.tab === 'Play' && key === 'frame_generation') {
+            if (state.hardwarePending || state.config.linux?.pins.frame_generation) return
+            applyPreset(smartFrameGeneration(val === '2x'), t('Frame generation'))
+          } else saveSegmentedSetting(key, val)
           refreshSettingsViewPreservingFocus()
+        } else if (key === 'console') {
+          clearTrimUndo()
+          applyConsoleProfile(val)
         } else {
           setLaunchOptionValue(key as keyof LaunchOptions, val)
         }
@@ -176,8 +208,11 @@ function wireEvents(): void {
         const kind = button.dataset.revertKind
         const key = button.dataset.revertKey
         if (kind === 'setting') {
-          saveTitleSetting(key, 'default')
+          saveSegmentedSetting(key, 'default')
           refreshSettingsViewPreservingFocus()
+        } else if (key === 'console') {
+          clearTrimUndo()
+          applyConsoleProfile(state.boot.defaultLaunch.console)
         } else if (key === 'mfgUnlocker') {
           await changePath('mfgUnlocker', '')
         } else {
@@ -268,7 +303,8 @@ function wireEvents(): void {
     } else if (target.dataset.option) {
       handleLaunchInput(target, target.dataset.option as keyof LaunchOptions)
     } else if (handleBindingChange(target)) {
-      syncSettingsCounts()
+      if (target.dataset.kbBool === 'nativeAim') drawSettingsTabContent()
+      else syncSettingsCounts()
       if (state.changedOnly && !target.closest('.is-modified')) drawSettingsTabContent()
       return
     } else if (target.dataset.swatchHex) {
@@ -290,9 +326,7 @@ function wireEvents(): void {
       state.cacheEdit = { value: target.value }
     } else if (target.id === 'setting-search') {
       state.search = target.value
-      const canvas = el('canvas')
-      if (canvas) canvas.scrollTop = 0
-      drawSettingsTabContent()
+      redrawFilteredSettings()
     } else if (target.dataset.slider) {
       const key = target.dataset.slider
       const idx = Number.parseInt(target.value, 10)
@@ -351,6 +385,8 @@ function wireEvents(): void {
         if (event.key !== 'Escape' && event.target instanceof Element && event.target.closest('#notice button')) return
         event.preventDefault()
         event.stopPropagation()
+        // Holding the Enter that opened capture must not bind it.
+        if (event.key === 'Enter' && event.repeat) return
         if (event.key === 'Escape') {
           state.capturingBind = null
           drawSettingsTabContent()
@@ -376,8 +412,13 @@ function wireEvents(): void {
         el('settings-profile')?.focus()
         return
       }
-      if (handleSettingsShortcut(event)) return
-      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+      if (navigate(event)) return
+      const search = state.search
+      if (handleSettingsShortcut(event)) {
+        if (search && !state.search) el('settings-scroll')?.scrollTo(0, 0)
+        return
+      }
+      if ((event.ctrlKey || event.metaKey) && ['k', 'f'].includes(event.key.toLowerCase())) {
         event.preventDefault()
         if (state.tab !== 'Settings') selectTab('Settings')
         else drawSettingsTabContent()
@@ -406,7 +447,12 @@ function wireEvents(): void {
     'mousedown',
     event => {
       state.capturedButton = null
-      if (!state.capturingBind) return
+      if (!state.capturingBind) {
+        if ((event.target as HTMLElement | null)?.closest('#settings-content .picker .step')) {
+          event.preventDefault()
+        }
+        return
+      }
       const target = event.target as HTMLElement | null
       if (target?.closest('[data-kb-cancel], [data-kb-bind-esc], #notice button')) return
       event.preventDefault()
@@ -490,6 +536,8 @@ function handleProcessStatus(payload: DiagnosticStatus): void {
   const autoPlay = wasActive && !state.process.active && state.process.kind === 'shaders' && finishPreparation()
   if (!state.process.active) {
     state.stopping = false
+    // Run an automatic runtime install that waited for the game to exit.
+    if (wasActive) state.runtimeAuto?.settled()
     if (state.process.kind === 'shaders') {
       state.shaderStats.compileLimit = null
       state.shaderResult = { interrupted: state.process.cancelled || state.process.failed }
@@ -510,15 +558,19 @@ function handleProcessStatus(payload: DiagnosticStatus): void {
 }
 
 async function main(): Promise<void> {
+  // Start Dawn splash as soon as the window paints while bootstrap runs underneath.
+  startBootSplash()
   // Quick play can already be running or finishing as the UI opens.
   const deliverStartupStatus = await listenForProcessStatus(handleProcessStatus)
   state.boot = await invoke<Bootstrap>('bootstrap')
   state.config = state.boot.config.linux ? structuredClone(state.boot.config) : state.boot.config
   state.config.rememberWindowState ??= true
   state.firstRunPending = state.boot.firstRun
+  if (state.firstRunPending) state.tab = 'Play'
   await setLanguage(state.config.language, state.boot.systemLanguage).catch(() => setLanguage('en', null))
   if (state.boot.platform?.importPath) {
     applyThemeToDocument(state.config.theme)
+    playBrandIntro()
     await resolvePendingImport(app)
   }
   mountShell()
@@ -530,9 +582,10 @@ async function main(): Promise<void> {
       appendLogs(payload, formatTimestamp())
     }),
     listen<RuntimeProgress>('runtime-progress', ({ payload }) => {
+      if (state.runtimeProgress?.id !== payload.id) return
       state.runtimeProgress = payload
       updateTopbarLiveChip()
-      if (state.tab === 'System') drawRuntimeProgress()
+      if (state.tab === 'System' || state.tab === 'Settings') drawRuntimeProgress()
     }),
     listen<UpdateProgress>('update-progress', ({ payload }) => {
       state.updateProgress = payload
@@ -544,7 +597,8 @@ async function main(): Promise<void> {
   wireEvents()
   renderPane()
   void syncWindowMaxState()
-  void applyUiScale()
+  await applyUiScale()
+  playBrandIntro()
   window.addEventListener('resize', () => {
     void syncWindowMaxState()
     void applyUiScale()
@@ -558,11 +612,9 @@ async function main(): Promise<void> {
   deliverStartupStatus(state.boot.startupStatus)
 
   void refreshReady()
-  void refreshSettings()
+  const settings = refreshSettings()
   void refreshBindings()
-  if (state.config.paths.larpExe) {
-    void refreshRuntimes(false)
-  }
+  const runtimes = state.config.paths.larpExe ? refreshRuntimes(false) : undefined
   drawUpdateUi()
   // New TEQUILA releases from GitHub. Installing one replaces only the
   // program files; saves are backed up and mods, cache and settings stay.
@@ -573,7 +625,10 @@ async function main(): Promise<void> {
   // Keep the Play checklist visible while recommendations load in the background.
   void refreshSetup()
 
-  void detectHardware().catch(error => setNotice(error, true))
+  const hardware = detectHardware().catch(error => setNotice(error, true))
+  // runtime_status includes the build comparison. Publish the choice before
+  // auto-install can target the old installation (including on a Play request).
+  state.runtimeAuto?.start(Promise.all([settings, runtimes, hardware]))
 }
 
 async function detectHardware(): Promise<void> {
@@ -592,6 +647,8 @@ async function detectHardware(): Promise<void> {
     if (meta && state.tab === 'Play') meta.textContent = getTopbarSubtitle()
   }
 }
+
+state.runtimeAuto = createRuntimeAuto()
 
 // A new install starts on auto setup once, for the card it finds: TEQUILA
 // Lite always (its own preset), the normal edition only where the launcher
@@ -637,6 +694,19 @@ const autoWatch = window.setInterval(() => {
 }, 250)
 
 void main().catch(error => {
-  if (!el('notice')) mountShell()
-  setNotice(error, true)
+  if (el('notice')) setNotice(error, true)
+  else {
+    // Bootstrap can fail before the config needed by mountShell exists.
+    const notice = document.createElement('div')
+    notice.className = 'notice error'
+    notice.role = 'alert'
+    notice.textContent = String(error)
+    const close = document.createElement('button')
+    close.className = 'btn sm'
+    close.textContent = t('Close')
+    close.onclick = () => void runAction('win-close')
+    notice.append(close)
+    app.replaceChildren(notice)
+  }
+  playBrandIntro()
 })

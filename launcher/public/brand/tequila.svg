@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFC21A"/>
+      <stop offset="0.55" stop-color="#FF7A1A"/>
+      <stop offset="1" stop-color="#E0283C"/>
+    </linearGradient>
+    <radialGradient id="sun" cx="0.5" cy="0.62" r="0.5">
+      <stop offset="0" stop-color="#FFF3B0" stop-opacity="0.9"/>
+      <stop offset="1" stop-color="#FFF3B0" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect x="8" y="8" width="240" height="240" rx="56" fill="url(#sky)"/>
+  <circle cx="128" cy="168" r="96" fill="url(#sun)"/>
+  <!-- agave leaves -->
+  <g fill="#161210">
+    <path d="M128 232 C114 200 108 176 112 150 H144 C148 176 142 200 128 232 Z"/>
+    <path d="M124 230 C98 210 78 188 62 150 C94 166 114 192 124 230 Z"/>
+    <path d="M132 230 C158 210 178 188 194 150 C162 166 142 192 132 230 Z"/>
+  </g>
+  <!-- T -->
+  <path fill="#161210" d="M52 44 H204 a8 8 0 0 1 8 8 V82 a8 8 0 0 1 -8 8 H146 V156 H110 V90 H52 a8 8 0 0 1 -8 -8 V54 a8 8 0 0 1 8 -8 Z"/>
+</svg>
