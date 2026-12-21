@@ -206,7 +206,7 @@ jobs:
           $sums = foreach ($asset in $assets) { "$((Get-FileHash $asset -Algorithm SHA256).Hash.ToLower())  $asset" }
           [IO.File]::WriteAllText("$PWD\SHA256SUMS.txt", (($sums -join "`n") + "`n"))
           $assets += 'SHA256SUMS.txt'
-          $version = '0.4.0'
+          $version = '0.5.0'
           $tag = "v$version"
           # One release per version: a later push of the same version keeps
           # the published one, so an installed launcher never sees it change.

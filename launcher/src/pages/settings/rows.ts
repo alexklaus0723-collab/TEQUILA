@@ -140,7 +140,7 @@ export function renderSection(section: Section, filtering: boolean): string {
     case 'version':
       return filtering ? '' : `<div class="version-view">
         <h2>TEQUILA v${esc(state.boot.appVersion)}</h2>
-        <p class="setting-desc tequila-credit">Based on VODKA 0.8.1 by skuza (github.com/skuza-oss/vodka) · GPL-3.0 · LICENSE in the TEQUILA folder</p>
+        <p class="setting-desc tequila-credit">Based on VODKA 0.9.0-rc.4 by skuza (github.com/skuza-oss/vodka) · GPL-3.0 · LICENSE in the TEQUILA folder</p>
         ${state.boot.platform?.updateMode === 'manual'
           ? `<button class="btn" data-action="open-link" data-link="releases">${icons.download}${tx('Open releases')}</button>`
           : `<button class="btn" data-action="check-update">${icons.refresh}${tx('Check for updates')}</button>
