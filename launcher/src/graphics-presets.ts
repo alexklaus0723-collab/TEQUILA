@@ -19,6 +19,8 @@ type Profile = {
   // TEQUILA 60: the title's own upscaler (TAAU) instead of DLSS or FSR, no
   // frame generation, this frame-rate cap, and full shader preparation.
   fps?: string
+  // NVIDIA Reflex on with the preset's frame generation.
+  reflex?: boolean
 }
 
 const profiles: Profile[] = [
@@ -37,6 +39,15 @@ const profiles: Profile[] = [
   { id: 'tequila', label: 'TEQUILA', mode: 'quality', draw: '125%', density: '100%',
     console: 'series-s', texture: 'full', blur: 'default', resolution: '2560x1440',
     hint: 'For 8 GB RTX 40/50 cards: 2560×1440, DLSS Quality and frame generation 2×.' },
+  // TEQUILA 5060, from a journal of an RTX 5060 8 GB with a Ryzen 7 5700X:
+  // in the city the processor held the title to 25-30 real FPS while the card
+  // was only 60-67% busy and 1 GB of video memory stayed free. DLSS frame
+  // generation 2x uses that idle card, so the upscaler stays at Quality
+  // (no FPS to gain from a lower mode); 90% draw distance and 65% crowds and
+  // traffic give the processor fewer draws. Untested as a whole.
+  { id: 'rtx5060', label: 'TEQUILA 5060', mode: 'quality', draw: '90%', density: '65%',
+    console: 'series-s', texture: 'full', blur: 'off', resolution: '1920x1080', reflex: true,
+    hint: 'RTX 5060 with a processor that limits the frame rate: 1920×1080, DLSS Quality, frame generation 2×, Reflex.' },
   // TEQUILA 60, for real frames rather than generated ones: the title's own
   // upscaler (1920x1080 rendered at 1280x720) costs the card least and has no
   // DLSS or FSR ghosting; no frame generation, whose made-up frames smear at
@@ -170,6 +181,7 @@ export function graphicsPresets() {
       crowd_density: profile.density, traffic_density: profile.density,
     })
     if (profile.blur) Object.assign(settings, { motion_blur: profile.blur, depth_of_field: profile.blur })
+    if (profile.reflex && nvidia) settings.reflex = 'on'
     for (const key of pins) delete settings[key]
     if (profile.fps && state.config.linux?.pins.frame_rate) delete settings.frame_rate
     const launch: Partial<LaunchOptions> = profile.fps ? { prepareMode: 'full', lazyPipelines: false } : { ...fg.launch }

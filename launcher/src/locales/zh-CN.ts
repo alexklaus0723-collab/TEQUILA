@@ -2182,4 +2182,6 @@ export default {
   "For 8 GB RTX 40/50 cards: 2560×1440, DLSS Quality and frame generation 2×.": "适用于 8 GB 的 RTX 40/50：2560×1440，DLSS 质量，帧生成 2×。",
   "Real frames for fast driving: 1920×1080, no frame generation, up to 60 FPS.": "高速驾驶用真实帧：1920×1080，无帧生成，最高 60 FPS。",
   "For weak laptops and integrated graphics: 1920×1080, lowest detail.": "适用于低配笔记本和集成显卡：1920×1080，最低细节。",
+  "RTX 5060 with a processor that limits the frame rate: 1920×1080, DLSS Quality, frame generation 2×, Reflex.": "处理器限制帧率的 RTX 5060：1920×1080，DLSS 质量，帧生成 2×，Reflex。",
+  "TEQUILA 5060": "TEQUILA 5060",
 } satisfies Record<string, string>

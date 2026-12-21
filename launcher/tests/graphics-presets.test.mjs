@@ -72,7 +72,7 @@ test('all four graphics tiers preserve the console profile and personal choices 
     for (const key of ['desired_fps', 'graphics_quality_preset', 'first_person', 'resolution', ...Object.keys(personal)]) {
       assert.ok(!(key in pro), key)
     }
-    assert.equal(app.graphicsPresets().length, 7)
+    assert.equal(app.graphicsPresets().length, 8)
     for (const [id, mode, draw, density] of [
       ['max-fps', 'performance', '50%', '40%'], ['performance', 'balanced', '70%', '50%'],
       ['balanced', 'quality', '80%', '75%'], ['quality', 'quality', '100%', '100%'],
@@ -447,4 +447,21 @@ test('Graphics distinguishes queued, installing and manual DLSS and updates only
   s.runtimeProgress = undefined
   s.runtimeAuto = { manages: () => false, queuedIds: [] }
   assert.match(s.renderDlssRuntimeCallouts(), /data-runtime="dlss"/)
+})
+
+test('TEQUILA 5060 pairs DLSS Quality and frame generation with lighter CPU work', () => {
+  const app = fixture('blackwell')
+  app.packages = ['dlss', 'streamline'].map(id => ({ id, status: 'Verified' }))
+  app.applyGraphicsPreset('rtx5060')
+  assert.equal(app.config.launch.console, 'series-s')
+  assert.equal(app.config.launch.resolution, '1920x1080')
+  const values = Object.assign({}, ...app.writes)
+  assert.equal(values.upscaler, 'dlss')
+  assert.equal(values.upscaler_mode, 'quality')
+  assert.equal(values.frame_generation, '2x')
+  assert.equal(values.reflex, 'on')
+  assert.equal(values.draw_scale, '90%')
+  assert.equal(values.crowd_density, '65%')
+  assert.equal(values.traffic_density, '65%')
+  assert.equal(app.graphicsPresets().find(app.matchesPreset)?.id, 'rtx5060')
 })

@@ -1993,4 +1993,6 @@ export default {
   "For 8 GB RTX 40/50 cards: 2560×1440, DLSS Quality and frame generation 2×.": "Dla RTX 40/50 z 8 GB: 2560×1440, DLSS Jakość i generowanie klatek 2×.",
   "Real frames for fast driving: 1920×1080, no frame generation, up to 60 FPS.": "Prawdziwe klatki do szybkiej jazdy: 1920×1080, bez generowania klatek, do 60 FPS.",
   "For weak laptops and integrated graphics: 1920×1080, lowest detail.": "Dla słabych laptopów i grafiki zintegrowanej: 1920×1080, najniższe detale.",
+  "RTX 5060 with a processor that limits the frame rate: 1920×1080, DLSS Quality, frame generation 2×, Reflex.": "RTX 5060, gdy procesor ogranicza FPS: 1920×1080, DLSS Jakość, generowanie klatek 2×, Reflex.",
+  "TEQUILA 5060": "TEQUILA 5060",
 } satisfies Record<string, string>
